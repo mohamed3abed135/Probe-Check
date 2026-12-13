@@ -6,6 +6,10 @@
   <meta name="theme-color" content="#0f172a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PROXIMITOR®" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
   <title>PROXIMITOR® Calibration — Cross-Platform PWA</title>
   <!-- SheetJS for Excel (.xlsx / .xls / .csv) Import -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -516,7 +520,7 @@
     /* Mobile tab visibility */
     .mobile-pane { display: none; }
     .mobile-pane.active { display: block; }
-    .desktop-only { display: none; }
+    .desktop-only { display: none !important; }
 
     /* =========================================================================
        DESKTOP RESPONSIVE (>= 900px)
@@ -525,7 +529,7 @@
       .sidebar { display: flex; }
       .bottom-nav { display: none; }
       .main-col { padding-bottom: 24px; }
-      .desktop-only { display: inline-flex; }
+      .desktop-only { display: inline-flex !important; }
       .mobile-only { display: none !important; }
 
       .workspace-grid {
@@ -2286,6 +2290,18 @@
       // =========================================================================
       // 10. INIT
       // =========================================================================
+      // 10. PWA MANIFEST & OFFLINE SERVICE WORKER + INIT
+      // =========================================================================
+      // 10. PWA SERVICE WORKER REGISTRATION & INIT
+      // =========================================================================
+      // 10. INIT & SERVICE WORKER
+      // =========================================================================
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+      }
+
       window.addEventListener('DOMContentLoaded', function () {
         loadState();
         bindEvents();
