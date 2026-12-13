@@ -1,9 +1,9 @@
-const CACHE_NAME = 'proximitor-pwa-v1';
+const CACHE_NAME = 'proximitor-pwa-v2';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './icon.svg'
+  './icon.png'
 ];
 
 self.addEventListener('install', (event) => {
