@@ -824,6 +824,7 @@
         </div>
 
         <div class="topbar-actions">
+          <button class="btn btn-primary btn-sm" id="btnInstallPwa" style="background:#16a34a; border-color:#16a34a;">📲 <span data-i18n="installApp">Install App</span></button>
           <button class="btn btn-primary btn-sm" id="btnTopNew">+ <span class="desktop-only" data-i18n="newTag">New Tag</span></button>
           <button class="btn btn-success btn-sm" id="btnTopExcel">📗 <span class="desktop-only" data-i18n="importExcel">Import Excel</span></button>
           <button class="btn btn-sm" id="btnTopCert" style="display:none;">📜 <span data-i18n="certBtn">Validity Cert</span></button>
@@ -1064,6 +1065,18 @@
     </div>
   </div>
 
+  <!-- ==================== PWA INSTALL DIAGNOSTIC MODAL ==================== -->
+  <div class="modal-backdrop" id="installHelpModal">
+    <div class="modal-card">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div class="card-title">📲 <span data-i18n="installApp">Install App</span></div>
+        <button class="btn btn-sm" id="btnCloseInstallHelp">✕</button>
+      </div>
+      <div id="installDiagList" style="font-size:12.5px; display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
+      <div id="installManualGuide" style="font-size:12px; color:var(--text-muted); background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:10px; line-height:1.6;"></div>
+    </div>
+  </div>
+
   <!-- ==================== TOAST NOTIFICATION ==================== -->
   <div class="toast" id="toastEl"></div>
 
@@ -1083,6 +1096,7 @@
       var I18N = {
         ar: {
           appSub: 'ورقة معايرة 3300',
+          installApp: 'تثبيت التطبيق',
           newTag: 'تاج جديد',
           importExcel: 'استيراد إكسل',
           exportJson: 'نسخ JSON',
@@ -1123,6 +1137,7 @@
         },
         en: {
           appSub: '3300 Calibration Sheet',
+          installApp: 'Install App',
           newTag: 'New Tag',
           importExcel: 'Import Excel',
           exportJson: 'Export JSON',
@@ -2289,24 +2304,172 @@
           }
         });
 
-        document.getElementById('btnConfirmCancel').addEventListener('click', closeConfirm);
-        document.getElementById('btnConfirmOk').addEventListener('click', function () {
-          var cb = pendingConfirmCallback;
-          closeConfirm();
-          if (typeof cb === 'function') cb();
-        });
+        var btnCancel = document.getElementById('btnConfirmCancel');
+        var btnOk = document.getElementById('btnConfirmOk');
+        if (btnCancel) btnCancel.addEventListener('click', closeConfirm);
+        if (btnOk) {
+          btnOk.addEventListener('click', function () {
+            var cb = pendingConfirmCallback;
+            closeConfirm();
+            if (typeof cb === 'function') cb();
+          });
+        }
       }
 
       // =========================================================================
       // 10. INIT & SERVICE WORKER REGISTRATION
       // =========================================================================
+      // 10. INIT & SERVICE WORKER REGISTRATION + PWA INSTALL PROMPT
+      // =========================================================================
+      var deferredInstallPrompt = null;
+      var appIsInstalled = false;
+
+      function isRunningStandalone() {
+        return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true ||
+          document.referrer.indexOf('android-app://') === 0;
+      }
+
+      function updateInstallBtnVisibility() {
+        var installBtn = document.getElementById('btnInstallPwa');
+        if (!installBtn) return;
+        if (isRunningStandalone() || appIsInstalled) {
+          installBtn.style.display = 'none';
+        } else {
+          installBtn.style.display = 'inline-flex';
+        }
+      }
+
+      function openInstallDiagnostics() {
+        var modal = document.getElementById('installHelpModal');
+        var list = document.getElementById('installDiagList');
+        var guide = document.getElementById('installManualGuide');
+        var isAr = state.lang === 'ar';
+
+        list.innerHTML = '<div style="color:var(--text-muted);">' + (isAr ? 'جاري فحص ملفات التثبيت...' : 'Checking PWA requirements...') + '</div>';
+        guide.innerHTML = isAr
+          ? '<strong>للتثبيت اليدوي:</strong><br>• <b>أندرويد (Chrome):</b> اضغط القائمة (⋮) ← <b>Add to Home screen / Install app</b>.<br>• <b>آيفون (Safari):</b> اضغط زر المشاركة (⬆️) ← <b>Add to Home Screen</b>.<br>• إذا ظهرت أي علامة ❌ بالأعلى، تأكد من رفع الملف المفقود بنفس الاسم على GitHub ثم اعمل Refresh.'
+          : '<strong>Manual Install:</strong><br>• <b>Android (Chrome):</b> Tap menu (⋮) → <b>Install app / Add to Home screen</b>.<br>• <b>iOS (Safari):</b> Tap Share (⬆️) → <b>Add to Home Screen</b>.<br>• If any ❌ appears above, verify that file on GitHub Pages and refresh.';
+
+        modal.classList.add('open');
+
+        var checks = [];
+        var isHttps = location.protocol === 'https:' || location.hostname === 'localhost';
+        checks.push({
+          ok: isHttps,
+          label: 'HTTPS',
+          detail: isHttps ? location.origin : 'Requires HTTPS (GitHub Pages)'
+        });
+
+        var pManifest = fetch('./manifest.json', { cache: 'no-store' })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (j) {
+            checks.push({ ok: true, label: 'manifest.json', detail: j.short_name || j.name || 'OK' });
+          })
+          .catch(function (err) {
+            checks.push({ ok: false, label: 'manifest.json', detail: err.message });
+          });
+
+        var pIcon = new Promise(function (resolve) {
+          var img = new Image();
+          img.onload = function () {
+            var sq = img.naturalWidth === img.naturalHeight && img.naturalWidth >= 144;
+            checks.push({
+              ok: sq,
+              label: 'icon.png',
+              detail: img.naturalWidth + 'x' + img.naturalHeight + (sq ? ' px' : ' (Must be square >= 144px)')
+            });
+            resolve();
+          };
+          img.onerror = function () {
+            checks.push({ ok: false, label: 'icon.png', detail: 'Not found (404)' });
+            resolve();
+          };
+          img.src = './icon.png?t=' + Date.now();
+        });
+
+        var pSw = ('serviceWorker' in navigator)
+          ? navigator.serviceWorker.getRegistration('./')
+              .then(function (reg) {
+                var active = !!(reg && (reg.active || reg.installing || reg.waiting));
+                checks.push({
+                  ok: active,
+                  label: 'Service Worker (sw.js)',
+                  detail: active ? 'Registered & Active' : 'Not registered yet'
+                });
+              })
+              .catch(function (err) {
+                checks.push({ ok: false, label: 'Service Worker (sw.js)', detail: err.message });
+              })
+          : Promise.resolve(checks.push({ ok: false, label: 'Service Worker', detail: 'Not supported' }));
+
+        Promise.all([pManifest, pIcon, pSw]).then(function () {
+          var html = '';
+          for (var i = 0; i < checks.length; i++) {
+            var c = checks[i];
+            html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; border-radius:8px; background:var(--surface-3); border:1px solid var(--border);">' +
+              '<span>' + (c.ok ? '✅' : '❌') + ' <strong>' + escapeHtml(c.label) + '</strong></span>' +
+              '<span class="mono" style="font-size:11px; color:' + (c.ok ? 'var(--pass-fg)' : 'var(--fail-fg)') + ';">' + escapeHtml(c.detail) + '</span>' +
+            '</div>';
+          }
+          list.innerHTML = html;
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        updateInstallBtnVisibility();
+      });
+
+      window.addEventListener('appinstalled', function () {
+        appIsInstalled = true;
+        deferredInstallPrompt = null;
+        updateInstallBtnVisibility();
+        showToast(state.lang === 'ar' ? 'تم تثبيت التطبيق بنجاح!' : 'App installed successfully!');
+      });
+
       window.addEventListener('DOMContentLoaded', function () {
         loadState();
         bindEvents();
         renderAll();
+        updateInstallBtnVisibility();
+
+        if (window.matchMedia) {
+          var mq = window.matchMedia('(display-mode: standalone)');
+          if (mq.addEventListener) mq.addEventListener('change', updateInstallBtnVisibility);
+        }
+
+        var installBtn = document.getElementById('btnInstallPwa');
+        if (installBtn) {
+          installBtn.addEventListener('click', function () {
+            if (deferredInstallPrompt) {
+              deferredInstallPrompt.prompt();
+              deferredInstallPrompt.userChoice.then(function (choice) {
+                if (choice && choice.outcome === 'accepted') {
+                  appIsInstalled = true;
+                }
+                deferredInstallPrompt = null;
+                updateInstallBtnVisibility();
+              });
+            } else {
+              openInstallDiagnostics();
+            }
+          });
+        }
+
+        var closeHelp = document.getElementById('btnCloseInstallHelp');
+        if (closeHelp) {
+          closeHelp.addEventListener('click', function () {
+            document.getElementById('installHelpModal').classList.remove('open');
+          });
+        }
 
         if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.register('./sw.js').catch(function () {});
+          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
         }
       });
     })();
