@@ -830,7 +830,7 @@
             <div class="kpi-card">
               <div class="kpi-label" data-i18n="kpiSens">الحساسية (V/mm)</div>
               <div class="kpi-val" id="kpiAvgSF">—</div>
-              <div class="kpi-sub"><span data-i18n="nominal">الاسمي</span>: <span id="kpiNomVal">7.84</span></div>
+              <div class="kpi-sub"><span data-i18n="nominal">الاسمي</span>: <span id="kpiNomVal">7.87</span></div>
             </div>
             <div class="kpi-card">
               <div class="kpi-label" data-i18n="kpiMaxErr">أقصى خطأ (%)</div>
@@ -1231,7 +1231,7 @@
           cableSN: '',
           proxPN: '',
           proxSN: '',
-          nominalSensitivity: 7.84,
+          nominalSensitivity: 7.87,
           coldGapVolts: 10,
           voltages: emptyVolts
         };
@@ -1248,7 +1248,7 @@
 
       function computeCalibration(sheet) {
         var nom = parseFloat(sheet.nominalSensitivity);
-        if (isNaN(nom) || nom <= 0) nom = 7.84;
+        if (isNaN(nom) || nom <= 0) nom = 7.87;
         var coldV = parseFloat(sheet.coldGapVolts);
         if (isNaN(coldV)) coldV = 10;
         var coldGapMm = coldV / nom;
