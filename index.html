@@ -1,0 +1,2297 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PROXIMITOR® Calibration — Cross-Platform PWA</title>
+  <!-- SheetJS for Excel (.xlsx / .xls / .csv) Import -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS (Dark Default + Light Theme)
+       ========================================================================= */
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --surface-3: #0f172a;
+      --border: #1f2937;
+      --border-strong: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #38bdf8;
+      --accent-strong: #0284c7;
+      --accent-bg: rgba(56, 189, 248, 0.14);
+      --pass-bg: rgba(16, 185, 129, 0.16);
+      --pass-fg: #34d399;
+      --fail-bg: rgba(244, 63, 94, 0.16);
+      --fail-fg: #fb7185;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --warn-fg: #fbbf24;
+      --lin-row: rgba(56, 189, 248, 0.08);
+      --radius: 14px;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+      --font-sans: 'Segoe UI', 'Cairo', system-ui, -apple-system, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    body.light {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --surface-3: #e2e8f0;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+      --accent: #0284c7;
+      --accent-strong: #0369a1;
+      --accent-bg: rgba(2, 132, 199, 0.1);
+      --pass-bg: #d1fae5;
+      --pass-fg: #047857;
+      --fail-bg: #ffe4e6;
+      --fail-fg: #be123c;
+      --warn-bg: #fef3c7;
+      --warn-fg: #b45309;
+      --lin-row: rgba(2, 132, 199, 0.06);
+      --shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Hide number spinners */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+
+    /* =========================================================================
+       LAYOUT SHELL (Desktop Sidebar + Main, Mobile Bottom Nav)
+       ========================================================================= */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    /* Desktop Sidebar */
+    .sidebar {
+      display: none;
+      width: 280px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-inline-end: 1px solid var(--border);
+      flex-direction: column;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+    }
+
+    .sidebar-header {
+      padding: 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 38px; height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
+    }
+
+    .sidebar-search {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sidebar-footer {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Main Column */
+    .main-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: 84px; /* Mobile bottom nav clearance */
+    }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .topbar-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Content Area */
+    .content-wrap {
+      padding: 14px;
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* =========================================================================
+       BUTTONS, INPUTS, CARDS, BADGES
+       ========================================================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s, border-color 0.15s;
+      min-height: 36px;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary {
+      background: var(--accent-strong);
+      border-color: var(--accent-strong);
+      color: #fff;
+    }
+    .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
+    .btn-success {
+      background: #059669;
+      border-color: #059669;
+      color: #fff;
+    }
+    .btn-success:hover { background: #047857; }
+    .btn-danger {
+      background: var(--fail-bg);
+      border-color: rgba(244, 63, 94, 0.35);
+      color: var(--fail-fg);
+    }
+    .btn-icon {
+      padding: 8px;
+      min-width: 36px;
+    }
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 11.5px;
+      min-height: 30px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .input, .select {
+      width: 100%;
+      background: var(--surface-3);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-bg);
+    }
+    .mono { font-family: var(--font-mono); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+    .badge.pass { background: var(--pass-bg); color: var(--pass-fg); }
+    .badge.fail { background: var(--fail-bg); color: var(--fail-fg); }
+    .badge.pending { background: var(--warn-bg); color: var(--warn-fg); }
+
+    /* =========================================================================
+       KPI GRID
+       ========================================================================= */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 10px;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .kpi-val {
+      font-size: 20px;
+      font-weight: 900;
+      font-family: var(--font-mono);
+      line-height: 1.2;
+    }
+    .kpi-sub {
+      font-size: 10.5px;
+      color: var(--text-dim);
+      margin-top: 3px;
+      font-family: var(--font-mono);
+    }
+
+    /* =========================================================================
+       MEASUREMENT TABLE
+       ========================================================================= */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    table.cal-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      direction: ltr; /* Keep numeric columns natural LTR */
+    }
+    table.cal-table th {
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 9px 6px;
+      text-align: center;
+      border-bottom: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+    table.cal-table td {
+      padding: 6px 5px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    table.cal-table tr.lin-row { background: var(--lin-row); }
+    table.cal-table tr.neglected-row { opacity: 0.55; }
+    .v-input {
+      width: 82px;
+      text-align: center;
+      background: var(--surface-3);
+      color: var(--text);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 6px;
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 800;
+      outline: none;
+    }
+    .v-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-bg);
+    }
+
+    /* =========================================================================
+       METADATA FORM GRID
+       ========================================================================= */
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .field-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    /* =========================================================================
+       TAG ITEM CARDS (Sidebar & Mobile Tags Tab)
+       ========================================================================= */
+    .tag-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .tag-item.active {
+      border-color: var(--accent);
+      background: var(--accent-bg);
+    }
+    .tag-item-name {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 13px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tag-item-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* =========================================================================
+       EMPTY STATE
+       ========================================================================= */
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      max-width: 460px;
+      margin: 24px auto;
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: 18px;
+    }
+    .empty-icon {
+      width: 64px; height: 64px;
+      border-radius: 18px;
+      background: var(--accent-bg);
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 14px;
+    }
+
+    /* =========================================================================
+       SVG CHARTS
+       ========================================================================= */
+    .chart-box {
+      width: 100%;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+    .chart-box svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* =========================================================================
+       MOBILE BOTTOM NAVIGATION
+       ========================================================================= */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      z-index: 40;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    }
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-dim);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 4px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .nav-btn.active {
+      color: var(--accent);
+      background: var(--accent-bg);
+    }
+
+    /* Mobile tab visibility */
+    .mobile-pane { display: none; }
+    .mobile-pane.active { display: block; }
+    .desktop-only { display: none; }
+
+    /* =========================================================================
+       DESKTOP RESPONSIVE (>= 900px)
+       ========================================================================= */
+    @media (min-width: 900px) {
+      .sidebar { display: flex; }
+      .bottom-nav { display: none; }
+      .main-col { padding-bottom: 24px; }
+      .desktop-only { display: inline-flex; }
+      .mobile-only { display: none !important; }
+
+      .workspace-grid {
+        display: grid;
+        grid-template-columns: 1.25fr 1fr;
+        gap: 14px;
+        align-items: start;
+      }
+      .mobile-pane { display: block !important; }
+      #paneTags { display: none !important; }
+      .meta-grid { grid-template-columns: repeat(4, 1fr); }
+      .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    /* =========================================================================
+       MODALS & TOAST
+       ========================================================================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(2, 6, 23, 0.75);
+      backdrop-filter: blur(3px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow-y: auto;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 420px;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .modal-card.wide {
+      max-width: 880px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      display: none;
+    }
+    .toast.show { display: block; }
+    @media (min-width: 900px) { .toast { bottom: 24px; } }
+
+    /* =========================================================================
+       VALIDITY CERTIFICATE STYLING (Always crisp white paper style)
+       ========================================================================= */
+    .cert-paper {
+      background: #ffffff;
+      color: #0f172a;
+      border: 2px solid #0f172a;
+      border-radius: 8px;
+      padding: 20px;
+      font-family: 'Segoe UI', 'Cairo', Arial, sans-serif;
+      direction: ltr;
+    }
+    .cert-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .cert-stamp {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 0.8px;
+      border: 2.5px solid;
+      text-transform: uppercase;
+    }
+    .cert-stamp.pass { color: #15803d; border-color: #15803d; background: #f0fdf4; }
+    .cert-stamp.fail { color: #be123c; border-color: #be123c; background: #fff1f2; }
+    .cert-stamp.pending { color: #b45309; border-color: #b45309; background: #fffbeb; }
+
+    .cert-section-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 5px 8px;
+      border-left: 4px solid #0284c7;
+      margin: 12px 0 8px;
+    }
+    .cert-info-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px 12px;
+      font-size: 11.5px;
+    }
+    .cert-info-item span { color: #64748b; font-weight: 600; }
+    .cert-info-item strong { color: #0f172a; font-family: var(--font-mono); }
+
+    table.cert-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+    }
+    table.cert-table th {
+      background: #0f172a;
+      color: #ffffff;
+      padding: 5px 4px;
+      text-align: center;
+      border: 1px solid #334155;
+    }
+    table.cert-table td {
+      padding: 4px;
+      text-align: center;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+    }
+    table.cert-table tr.lin-row { background: #f0f9ff; }
+    table.cert-table tr.neglected-row { color: #94a3b8; background: #f8fafc; }
+
+    .cert-charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .cert-chart-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 6px;
+      background: #ffffff;
+    }
+    .cert-chart-title {
+      font-size: 10px;
+      font-weight: 800;
+      color: #334155;
+      text-align: center;
+      margin-bottom: 4px;
+    }
+    .cert-sigs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 16px;
+      padding-top: 10px;
+      border-top: 1px solid #cbd5e1;
+      font-size: 11px;
+    }
+
+    @media (max-width: 640px) {
+      .cert-info-grid { grid-template-columns: repeat(2, 1fr); }
+      .cert-charts-grid { grid-template-columns: 1fr; }
+    }
+
+    /* =========================================================================
+       PRINT STYLESHEET (A4 Certificate Printing)
+       ========================================================================= */
+    @media print {
+      @page { size: A4 portrait; margin: 8mm; }
+      body { background: #fff !important; color: #000 !important; }
+      .app-shell, .bottom-nav, .toast, #confirmModal, .no-print { display: none !important; }
+      #certModal {
+        position: static !important;
+        display: block !important;
+        background: #fff !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      #certModal .modal-card {
+        border: none !important;
+        box-shadow: none !important;
+        max-width: 100% !important;
+        max-height: none !important;
+        padding: 0 !important;
+        background: #fff !important;
+      }
+      .cert-paper {
+        border: 1.5px solid #0f172a !important;
+        padding: 12px !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .cert-charts-grid {
+        grid-template-columns: 1fr 1fr !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" style="display:none;" />
+  <input type="file" id="jsonFileInput" accept=".json" style="display:none;" />
+
+  <div class="app-shell">
+    <!-- ==================== DESKTOP SIDEBAR ==================== -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2.5-7 4 14 2.5-7H21" />
+          </svg>
+        </div>
+        <div>
+          <div style="font-weight:900; font-size:15px;">PROXIMITOR®</div>
+          <div style="font-size:11px; color:var(--text-muted);" data-i18n="appSub">3300 Calibration Sheet</div>
+        </div>
+      </div>
+
+      <div class="sidebar-search">
+        <input type="text" id="sidebarSearch" class="input" placeholder="بحث عن تاج..." />
+      </div>
+
+      <div class="sidebar-list" id="sidebarTagList"></div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-primary" id="btnSidebarNew">+ <span data-i18n="newTag">تاج جديد</span></button>
+        <button class="btn btn-success" id="btnSidebarExcel">📗 <span data-i18n="importExcel">استيراد إكسل</span></button>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+          <button class="btn btn-sm" id="btnSidebarExportJson" data-i18n="exportJson">نسخ JSON</button>
+          <button class="btn btn-sm" id="btnSidebarImportJson" data-i18n="importJson">استيراد JSON</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN COLUMN ==================== -->
+    <div class="main-col">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-icon mobile-only" style="width:34px; height:34px;">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2.5-7 4 14 2.5-7H21" />
+            </svg>
+          </div>
+          <div style="min-width:0;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="topbar-title mono" id="topTagName">PROXIMITOR®</span>
+              <span class="badge pending" id="topStatusBadge" style="display:none;">PENDING</span>
+            </div>
+            <div class="topbar-sub" id="topTagSub">3300 Series Proximity Probe</div>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="btn btn-primary btn-sm" id="btnTopNew">+ <span class="desktop-only" data-i18n="newTag">تاج جديد</span></button>
+          <button class="btn btn-success btn-sm" id="btnTopExcel">📗 <span class="desktop-only" data-i18n="importExcel">استيراد إكسل</span></button>
+          <button class="btn btn-sm" id="btnTopCert" style="display:none;">📜 <span data-i18n="certBtn">شهادة الصلاحية</span></button>
+          <button class="btn btn-sm desktop-only" id="btnTopCsv" style="display:none;">CSV</button>
+          <button class="btn btn-icon btn-sm" id="btnTheme" title="Theme">☀️</button>
+          <button class="btn btn-sm" id="btnLang">EN</button>
+        </div>
+      </header>
+
+      <!-- Content Wrapper -->
+      <div class="content-wrap">
+
+        <!-- EMPTY STATE (Shown when 0 tags exist) -->
+        <div id="emptyStateView" class="empty-state">
+          <div class="empty-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <h2 style="margin:0 0 8px; font-size:18px;" data-i18n="emptyTitle">لا توجد تاجات معايرة حالياً</h2>
+          <p style="margin:0 0 20px; font-size:13px; color:var(--text-muted);" data-i18n="emptyDesc">
+            ابدأ بإنشاء تاج جديد لإدخال القراءات، أو استورد ملف إكسل مباشرة.
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
+            <button class="btn btn-primary" id="btnEmptyNew">+ <span data-i18n="newTag">تاج جديد</span></button>
+            <button class="btn btn-success" id="btnEmptyExcel">📗 <span data-i18n="importExcel">استيراد إكسل</span></button>
+            <button class="btn" id="btnEmptyJson" data-i18n="importJson">استيراد JSON</button>
+          </div>
+        </div>
+
+        <!-- ACTIVE TAG WORKSPACE -->
+        <div id="activeWorkspace" style="display:none;">
+
+          <!-- KPI Summary Cards -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label" data-i18n="kpiSens">الحساسية (V/mm)</div>
+              <div class="kpi-val" id="kpiAvgSF">—</div>
+              <div class="kpi-sub"><span data-i18n="nominal">الاسمي</span>: <span id="kpiNomVal">7.84</span></div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label" data-i18n="kpiMaxErr">أقصى خطأ (%)</div>
+              <div class="kpi-val" id="kpiMaxErr">—</div>
+              <div class="kpi-sub">±5.0% (0.50–2.25)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label" data-i18n="kpiColdGap">الفجوة الباردة</div>
+              <div class="kpi-val" id="kpiColdGap" style="color:var(--accent);">1.276</div>
+              <div class="kpi-sub">mm @ <span id="kpiColdV">10</span>V</div>
+            </div>
+            <div class="kpi-card desktop-only" style="display:flex; flex-direction:column; justify-content:center; align-items:center;">
+              <div class="kpi-label" data-i18n="kpiResult">نتيجة الاختبار</div>
+              <div style="margin-top:4px;"><span class="badge pending" id="kpiStatusDesktop">PENDING</span></div>
+              <div class="kpi-sub" id="kpiFilledDesktop">0 / 11</div>
+            </div>
+          </div>
+
+          <!-- Desktop 2-Column / Mobile Tabbed Area -->
+          <div class="workspace-grid">
+
+            <!-- PANE 1: READINGS TABLE -->
+            <div id="paneReadings" class="mobile-pane active">
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title">
+                    <span data-i18n="readingsTitle">جدول القياسات (Enter للتالي)</span>
+                    <span class="mono" style="font-size:11.5px; color:var(--text-muted);" id="readingsCounter">0/11</span>
+                  </div>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <span style="font-size:11px; color:var(--text-dim);">0.50–2.25 mm</span>
+                    <button class="btn btn-danger btn-sm" id="btnClearVolts" data-i18n="clearVolts">مسح الفولت</button>
+                  </div>
+                </div>
+
+                <div class="table-wrap">
+                  <table class="cal-table">
+                    <thead>
+                      <tr>
+                        <th>mm</th>
+                        <th>GAP (-V)</th>
+                        <th>Step SF</th>
+                        <th>Cum. ISF</th>
+                        <th>% Error</th>
+                        <th data-i18n="colStatus">الحالة</th>
+                      </tr>
+                    </thead>
+                    <tbody id="readingsTbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANE 2: CHARTS -->
+            <div id="paneCharts" class="mobile-pane">
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title" data-i18n="chart1Title">منحنى المعايرة: الجهد (-V) مقابل الإزاحة (mm)</div>
+                </div>
+                <div class="chart-box" id="chartCalBox"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title" data-i18n="chart2Title">نسبة خطأ معامل القياس (%) — حدود ±5%</div>
+                </div>
+                <div class="chart-box" id="chartErrBox"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANE 3: EQUIPMENT METADATA -->
+          <div id="paneMeta" class="mobile-pane">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title" data-i18n="metaTitle">بيانات المعدة والمجس</div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button class="btn btn-sm" id="btnDuplicateTag" data-i18n="duplicate">نسخ التاج</button>
+                  <button class="btn btn-danger btn-sm" id="btnDeleteTag" data-i18n="delete">حذف التاج</button>
+                </div>
+              </div>
+              <div class="meta-grid" id="metaFormGrid"></div>
+            </div>
+          </div>
+
+          <!-- PANE 4: TAGS (Mobile Only) -->
+          <div id="paneTags" class="mobile-pane">
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title" data-i18n="tagsTitle">إدارة التاجات والنسخ الاحتياطي</div>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                <button class="btn btn-primary btn-sm" id="btnMobNew">+ <span data-i18n="newTag">تاج جديد</span></button>
+                <button class="btn btn-success btn-sm" id="btnMobExcel">📗 <span data-i18n="importExcel">استيراد إكسل</span></button>
+                <button class="btn btn-sm" id="btnMobCert">📜 <span data-i18n="certBtn">شهادة الصلاحية</span></button>
+                <button class="btn btn-sm" id="btnMobCsv">CSV</button>
+                <button class="btn btn-sm" id="btnMobExportJson" data-i18n="exportJson">نسخ JSON</button>
+                <button class="btn btn-sm" id="btnMobImportJson" data-i18n="importJson">استيراد JSON</button>
+              </div>
+              <div id="mobileTagList" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+          </div>
+
+        </div> <!-- /activeWorkspace -->
+      </div> <!-- /content-wrap -->
+    </div> <!-- /main-col -->
+  </div> <!-- /app-shell -->
+
+  <!-- ==================== MOBILE BOTTOM NAV ==================== -->
+  <nav class="bottom-nav" id="mobileBottomNav">
+    <button class="nav-btn active" data-pane="paneReadings">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+      </svg>
+      <span data-i18n="navReadings">القراءات</span>
+    </button>
+    <button class="nav-btn" data-pane="paneCharts">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+      </svg>
+      <span data-i18n="navCharts">المنحنيات</span>
+    </button>
+    <button class="nav-btn" data-pane="paneMeta">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+      </svg>
+      <span data-i18n="navMeta">البيانات</span>
+    </button>
+    <button class="nav-btn" data-pane="paneTags">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+      </svg>
+      <span data-i18n="navTags">التاجات</span>
+    </button>
+  </nav>
+
+  <!-- ==================== VALIDITY CERTIFICATE MODAL ==================== -->
+  <div class="modal-backdrop" id="certModal">
+    <div class="modal-card wide">
+      <div class="card-header no-print" style="margin-bottom:10px;">
+        <div class="card-title">📜 <span data-i18n="certModalTitle">إعداد ومعاينة شهادة الصلاحية</span></div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-primary btn-sm" id="btnPrintCert">🖨️ <span data-i18n="printPdf">طباعة / حفظ PDF</span></button>
+          <button class="btn btn-sm" id="btnCloseCert">✕</button>
+        </div>
+      </div>
+
+      <!-- Certificate Settings Form (Hidden on print) -->
+      <div class="no-print" style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px;">
+        <div class="meta-grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
+          <div>
+            <label class="field-label" data-i18n="certNoLabel">رقم الشهادة (Cert #)</label>
+            <input type="text" id="certNoInput" class="input mono" />
+          </div>
+          <div>
+            <label class="field-label" data-i18n="certPeriodLabel">مدة الصلاحية</label>
+            <select id="certPeriodSelect" class="select">
+              <option value="6">6 Months / 6 شهور</option>
+              <option value="12" selected>1 Year / سنة</option>
+              <option value="24">2 Years / سنتان</option>
+              <option value="custom">Custom / مخصص</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" data-i18n="certValidUntilLabel">صالح حتى (Valid Until)</label>
+            <input type="date" id="certValidUntilInput" class="input mono" />
+          </div>
+          <div>
+            <label class="field-label" data-i18n="certRefDevLabel">جهاز المعايرة المرجعي</label>
+            <input type="text" id="certRefDevInput" class="input" value="TK-3E Proximity Calibrator" />
+          </div>
+          <div>
+            <label class="field-label" data-i18n="certCalByLabel">القائم بالمعايرة</label>
+            <input type="text" id="certCalByInput" class="input" placeholder="Engineer Name" />
+          </div>
+          <div>
+            <label class="field-label" data-i18n="certAppByLabel">المعتمد</label>
+            <input type="text" id="certAppByInput" class="input" placeholder="Supervisor Name" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Printable A4 Certificate Preview -->
+      <div class="cert-paper" id="certPaperPreview"></div>
+    </div>
+  </div>
+
+  <!-- ==================== CUSTOM CONFIRM MODAL ==================== -->
+  <div class="modal-backdrop" id="confirmModal">
+    <div class="modal-card">
+      <h3 id="confirmTitle" style="margin:0 0 8px; font-size:16px;">تأكيد</h3>
+      <p id="confirmMsg" style="margin:0 0 18px; font-size:13px; color:var(--text-muted);"></p>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn btn-sm" id="btnConfirmCancel" data-i18n="cancel">إلغاء</button>
+        <button class="btn btn-danger btn-sm" id="btnConfirmOk" data-i18n="confirm">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div class="toast" id="toastEl"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & I18N
+      // =========================================================================
+      var STORAGE_KEY = 'proximitor_pwa_sheets_v3';
+      var DISPLACEMENTS = [0.00, 0.25, 0.50, 0.75, 1.00, 1.25, 1.50, 1.75, 2.00, 2.25, 2.50, 2.75, 3.00];
+      var LIN_MIN = 0.50;
+      var LIN_MAX = 2.25;
+      var TOLERANCE = 5.0; // ±5.0%
+
+      var I18N = {
+        ar: {
+          appSub: 'ورقة معايرة 3300',
+          newTag: 'تاج جديد',
+          importExcel: 'استيراد إكسل',
+          exportJson: 'نسخ JSON',
+          importJson: 'استيراد JSON',
+          certBtn: 'شهادة الصلاحية',
+          emptyTitle: 'لا توجد تاجات معايرة حالياً',
+          emptyDesc: 'ابدأ بإنشاء تاج جديد لإدخال القراءات، أو استورد ملف إكسل مباشرة.',
+          kpiSens: 'الحساسية (V/mm)',
+          nominal: 'الاسمي',
+          kpiMaxErr: 'أقصى خطأ (%)',
+          kpiColdGap: 'الفجوة الباردة',
+          kpiResult: 'نتيجة الاختبار',
+          readingsTitle: 'جدول القياسات (Enter للتالي)',
+          clearVolts: 'مسح الفولت',
+          colStatus: 'الحالة',
+          chart1Title: 'منحنى المعايرة: الجهد (-V) مقابل الإزاحة (mm)',
+          chart2Title: 'نسبة خطأ معامل القياس (%) — حدود ±5%',
+          metaTitle: 'بيانات المعدة والمجس',
+          duplicate: 'نسخ التاج',
+          delete: 'حذف التاج',
+          tagsTitle: 'إدارة التاجات والنسخ الاحتياطي',
+          navReadings: 'القراءات',
+          navCharts: 'المنحنيات',
+          navMeta: 'البيانات',
+          navTags: 'التاجات',
+          certModalTitle: 'إعداد ومعاينة شهادة الصلاحية',
+          printPdf: 'طباعة / حفظ PDF',
+          certNoLabel: 'رقم الشهادة (Cert #)',
+          certPeriodLabel: 'مدة الصلاحية',
+          certValidUntilLabel: 'صالح حتى (Valid Until)',
+          certRefDevLabel: 'جهاز المعايرة المرجعي',
+          certCalByLabel: 'القائم بالمعايرة',
+          certAppByLabel: 'المعتمد',
+          cancel: 'إلغاء',
+          confirm: 'تأكيد',
+          searchPlaceholder: 'بحث عن تاج...',
+          langBtn: 'EN'
+        },
+        en: {
+          appSub: '3300 Calibration Sheet',
+          newTag: 'New Tag',
+          importExcel: 'Import Excel',
+          exportJson: 'Export JSON',
+          importJson: 'Import JSON',
+          certBtn: 'Validity Cert',
+          emptyTitle: 'No Calibration Tags Yet',
+          emptyDesc: 'Start by creating a new tag to enter readings, or import an Excel file directly.',
+          kpiSens: 'Sensitivity (V/mm)',
+          nominal: 'Nominal',
+          kpiMaxErr: 'Max Error (%)',
+          kpiColdGap: 'Cold Gap',
+          kpiResult: 'Test Result',
+          readingsTitle: 'Measurements (Enter for Next)',
+          clearVolts: 'Clear Volts',
+          colStatus: 'Status',
+          chart1Title: 'Calibration Curve: GAP (-V) vs Displacement (mm)',
+          chart2Title: 'Scale Factor Error (%) — ±5% Limits',
+          metaTitle: 'Equipment & Probe Details',
+          duplicate: 'Duplicate Tag',
+          delete: 'Delete Tag',
+          tagsTitle: 'Tags & Backup Management',
+          navReadings: 'Readings',
+          navCharts: 'Charts',
+          navMeta: 'Details',
+          navTags: 'Tags',
+          certModalTitle: 'Validity Certificate Setup & Preview',
+          printPdf: 'Print / Save PDF',
+          certNoLabel: 'Certificate #',
+          certPeriodLabel: 'Validity Period',
+          certValidUntilLabel: 'Valid Until',
+          certRefDevLabel: 'Reference Calibrator',
+          certCalByLabel: 'Calibrated By',
+          certAppByLabel: 'Approved By',
+          cancel: 'Cancel',
+          confirm: 'Confirm',
+          searchPlaceholder: 'Search tag...',
+          langBtn: 'عربي'
+        }
+      };
+
+      var META_FIELDS = [
+        { key: 'tag', labelAr: 'رقم التاج (Tag #)', labelEn: 'Tag #', type: 'text', mono: true },
+        { key: 'channel', labelAr: 'القناة (Channel)', labelEn: 'Channel', type: 'text', mono: true },
+        { key: 'customer', labelAr: 'العميل (Customer)', labelEn: 'Customer', type: 'text' },
+        { key: 'plant', labelAr: 'المصنع (Plant)', labelEn: 'Plant', type: 'text' },
+        { key: 'date', labelAr: 'تاريخ المعايرة', labelEn: 'Calibration Date', type: 'date', mono: true },
+        { key: 'unit', labelAr: 'الوحدة (Unit)', labelEn: 'Unit', type: 'text' },
+        { key: 'rackDesc', labelAr: 'وصف الراك', labelEn: 'Rack Description', type: 'text' },
+        { key: 'monitorPos', labelAr: 'موقع المراقب', labelEn: 'Monitor Pos.', type: 'text' },
+        { key: 'probeLocation', labelAr: 'موقع المجس', labelEn: 'Probe Location', type: 'text' },
+        { key: 'productService', labelAr: 'رقم الخدمة', labelEn: 'Product Service #', type: 'text' },
+        { key: 'probePN', labelAr: 'Probe P/N', labelEn: 'Probe P/N', type: 'text', mono: true },
+        { key: 'probeSN', labelAr: 'Probe S/N', labelEn: 'Probe S/N', type: 'text', mono: true },
+        { key: 'cablePN', labelAr: 'Ext. Cable P/N', labelEn: 'Ext. Cable P/N', type: 'text', mono: true },
+        { key: 'cableSN', labelAr: 'Ext. Cable S/N', labelEn: 'Ext. Cable S/N', type: 'text', mono: true },
+        { key: 'proxPN', labelAr: 'Proximitor P/N', labelEn: 'Proximitor P/N', type: 'text', mono: true },
+        { key: 'proxSN', labelAr: 'Proximitor S/N', labelEn: 'Proximitor S/N', type: 'text', mono: true },
+        { key: 'nominalSensitivity', labelAr: 'الحساسية الاسمية (V/mm)', labelEn: 'Nominal Sensitivity (V/mm)', type: 'number', step: '0.01', mono: true },
+        { key: 'coldGapVolts', labelAr: 'الفجوة الباردة (-Volts)', labelEn: 'Cold Gap (-Volts)', type: 'number', step: '0.1', mono: true }
+      ];
+
+      // =========================================================================
+      // 2. APPLICATION STATE & SAFE STORAGE
+      // =========================================================================
+      var state = {
+        lang: 'en',
+        theme: 'dark',
+        sheets: [],
+        activeId: null,
+        activePane: 'paneReadings',
+        searchQuery: ''
+      };
+      var pendingConfirmCallback = null;
+      var toastTimer = null;
+
+      function safeGetStorage(key) {
+        try { return window.localStorage.getItem(key); } catch (e) { return null; }
+      }
+      function safeSetStorage(key, val) {
+        try { window.localStorage.setItem(key, val); } catch (e) { /* ignore */ }
+      }
+
+      function loadState() {
+        var raw = safeGetStorage(STORAGE_KEY);
+        if (raw) {
+          try {
+            var parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              state.sheets = parsed;
+              state.activeId = parsed.length > 0 ? parsed[0].id : null;
+            }
+          } catch (e) {
+            state.sheets = [];
+            state.activeId = null;
+          }
+        }
+        var savedTheme = safeGetStorage('proximitor_theme');
+        if (savedTheme === 'light') {
+          state.theme = 'light';
+          document.body.classList.add('light');
+        }
+        var savedLang = safeGetStorage('proximitor_lang');
+        if (savedLang === 'en' || savedLang === 'ar') {
+          state.lang = savedLang;
+        }
+      }
+
+      function saveState() {
+        safeSetStorage(STORAGE_KEY, JSON.stringify(state.sheets));
+      }
+
+      function getActiveSheet() {
+        if (!state.sheets.length) return null;
+        for (var i = 0; i < state.sheets.length; i++) {
+          if (state.sheets[i].id === state.activeId) return state.sheets[i];
+        }
+        state.activeId = state.sheets[0].id;
+        return state.sheets[0];
+      }
+
+      function createBlankSheet(tagName) {
+        var today = new Date().toISOString().split('T')[0];
+        var emptyVolts = [];
+        for (var i = 0; i < DISPLACEMENTS.length; i++) emptyVolts.push('');
+        return {
+          id: 'tag_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+          tag: tagName || ('TAG-' + (state.sheets.length + 1)),
+          channel: '',
+          customer: '',
+          plant: '',
+          date: today,
+          unit: '',
+          rackDesc: '3300 Series monitors',
+          monitorPos: '',
+          probeLocation: '',
+          productService: '',
+          probePN: '',
+          probeSN: '',
+          cablePN: '',
+          cableSN: '',
+          proxPN: '',
+          proxSN: '',
+          nominalSensitivity: 7.84,
+          coldGapVolts: 10,
+          voltages: emptyVolts
+        };
+      }
+
+      // =========================================================================
+      // 3. CALIBRATION CALCULATIONS (0.00 & 0.25 Neglected, 0.50 Calculated!)
+      // =========================================================================
+      function parseNumOrNull(val) {
+        if (val === '' || val === null || val === undefined) return null;
+        var n = parseFloat(val);
+        return isNaN(n) ? null : n;
+      }
+
+      function computeCalibration(sheet) {
+        var nom = parseFloat(sheet.nominalSensitivity);
+        if (isNaN(nom) || nom <= 0) nom = 7.84;
+        var coldV = parseFloat(sheet.coldGapVolts);
+        if (isNaN(coldV)) coldV = 10;
+        var coldGapMm = coldV / nom;
+
+        var vals = [];
+        var filledActive = 0;
+        for (var i = 0; i < DISPLACEMENTS.length; i++) {
+          var v = parseNumOrNull(sheet.voltages ? sheet.voltages[i] : '');
+          vals.push(v);
+          if (i >= 2 && v !== null) filledActive++;
+        }
+
+        var rows = [];
+        var linSum = 0;
+        var linCount = 0;
+        var maxErr = null;
+        var anyFail = false;
+
+        for (var idx = 0; idx < DISPLACEMENTS.length; idx++) {
+          var d = DISPLACEMENTS[idx];
+          var neglected = idx < 2; // 0.00 and 0.25 mm neglected
+          var inLinear = !neglected && d >= LIN_MIN - 1e-6 && d <= LIN_MAX + 1e-6;
+          var curV = vals[idx];
+          var stepSF = null;
+          var cumSF = null;
+          var errPct = null;
+          var pass = null;
+
+          if (idx >= 2 && curV !== null) {
+            if (vals[1] !== null) {
+              // 0.25 mm present (e.g. Excel import): calculate referenced to 0.25 mm
+              if (vals[idx - 1] !== null) {
+                stepSF = (curV - vals[idx - 1]) / (d - DISPLACEMENTS[idx - 1]);
+              }
+              cumSF = (curV - vals[1]) / (d - DISPLACEMENTS[1]);
+            } else if (idx === 2) {
+              // 0.25 mm blank: calculate 0.50 mm using forward step to 0.75 mm
+              if (vals[3] !== null) {
+                stepSF = (vals[3] - curV) / (DISPLACEMENTS[3] - d);
+                cumSF = stepSF;
+              }
+            } else {
+              // 0.25 mm blank: calculate 0.75 mm+ referenced to 0.50 mm
+              if (vals[idx - 1] !== null) {
+                stepSF = (curV - vals[idx - 1]) / (d - DISPLACEMENTS[idx - 1]);
+              }
+              if (vals[2] !== null) {
+                cumSF = (curV - vals[2]) / (d - DISPLACEMENTS[2]);
+              }
+            }
+
+            if (cumSF !== null) {
+              errPct = ((cumSF - nom) / nom) * 100;
+              pass = Math.abs(errPct) <= TOLERANCE;
+              if (inLinear) {
+                linSum += cumSF;
+                linCount++;
+                if (maxErr === null || Math.abs(errPct) > Math.abs(maxErr)) {
+                  maxErr = errPct;
+                }
+                if (!pass) anyFail = true;
+              }
+            }
+          }
+
+          rows.push({
+            index: idx,
+            d: d,
+            v: curV,
+            stepSF: stepSF,
+            cumSF: cumSF,
+            errPct: errPct,
+            neglected: neglected,
+            inLinear: inLinear,
+            pass: pass
+          });
+        }
+
+        var status = 'PENDING';
+        if (linCount > 0) {
+          status = anyFail ? 'FAIL' : 'PASS';
+        }
+
+        return {
+          nom: nom,
+          coldV: coldV,
+          coldGapMm: coldGapMm,
+          rows: rows,
+          avgSF: linCount > 0 ? (linSum / linCount) : null,
+          maxErr: maxErr,
+          status: status,
+          filledActive: filledActive,
+          totalActive: DISPLACEMENTS.length - 2 // 11 points (0.50 to 3.00)
+        };
+      }
+
+      // =========================================================================
+      // 4. SVG CHARTS GENERATOR (Shared for Main App & Print Certificate)
+      // =========================================================================
+      function buildCalChartSVG(calc, isPrint) {
+        var W = 420, H = 220;
+        var padL = 38, padR = 14, padT = 16, padB = 28;
+        var pw = W - padL - padR;
+        var ph = H - padT - padB;
+
+        var pts = [];
+        var maxY = 24;
+        for (var i = 2; i < calc.rows.length; i++) {
+          if (calc.rows[i].v !== null) {
+            pts.push({ x: calc.rows[i].d, y: calc.rows[i].v });
+            if (calc.rows[i].v + 2 > maxY) maxY = Math.ceil((calc.rows[i].v + 2) / 4) * 4;
+          }
+        }
+
+        var gridClr = isPrint ? '#e2e8f0' : 'var(--border-strong)';
+        var txtClr = isPrint ? '#475569' : 'var(--text-dim)';
+        var lineClr = isPrint ? '#0284c7' : '#38bdf8';
+
+        function sx(x) { return padL + ((x - 0.5) / 2.5) * pw; }
+        function sy(y) { return padT + ph - (Math.max(0, Math.min(maxY, y)) / maxY) * ph; }
+
+        var grid = '';
+        for (var g = 0; g <= 4; g++) {
+          var gv = (maxY / 4) * g;
+          var gy = sy(gv);
+          grid += '<line x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '" stroke="' + gridClr + '" stroke-dasharray="2,3" stroke-width="1" />' +
+            '<text x="' + (padL - 5) + '" y="' + (gy + 3) + '" fill="' + txtClr + '" font-size="9.5" text-anchor="end" font-family="monospace">' + gv.toFixed(0) + '</text>';
+        }
+        for (var gx = 0.5; gx <= 3.01; gx += 0.5) {
+          var xPos = sx(gx);
+          grid += '<text x="' + xPos + '" y="' + (H - 8) + '" fill="' + txtClr + '" font-size="9.5" text-anchor="middle" font-family="monospace">' + gx.toFixed(1) + '</text>';
+        }
+
+        // Ideal reference line starting at 0.50 mm
+        var idealLine = '';
+        if (calc.rows[2].v !== null) {
+          var yStart = calc.rows[2].v;
+          var yEnd = yStart + (3.0 - 0.50) * calc.nom;
+          idealLine = '<line x1="' + sx(0.50) + '" y1="' + sy(yStart) + '" x2="' + sx(3.0) + '" y2="' + sy(Math.min(yEnd, maxY)) + '" stroke="#94a3b8" stroke-dasharray="5,4" stroke-width="1.5" />';
+        }
+
+        // Actual curve
+        var pathD = '';
+        var dots = '';
+        for (var p = 0; p < pts.length; p++) {
+          var cx = sx(pts[p].x);
+          var cy = sy(pts[p].y);
+          pathD += (p === 0 ? 'M' : 'L') + cx.toFixed(1) + ',' + cy.toFixed(1);
+          dots += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.4" fill="' + lineClr + '" />';
+        }
+
+        // Cold Gap marker
+        var coldMarker = '';
+        if (calc.coldGapMm >= 0.5 && calc.coldGapMm <= 3.0 && calc.coldV <= maxY) {
+          var cgx = sx(calc.coldGapMm);
+          var cgy = sy(calc.coldV);
+          coldMarker = '<rect x="' + (cgx - 4) + '" y="' + (cgy - 4) + '" width="8" height="8" transform="rotate(45 ' + cgx + ' ' + cgy + ')" fill="#f59e0b" stroke="#b45309" stroke-width="1" />';
+        }
+
+        var emptyTxt = pts.length === 0
+          ? '<text x="' + (W / 2) + '" y="' + (H / 2) + '" fill="' + txtClr + '" font-size="12" text-anchor="middle">No Readings Entered</text>'
+          : '';
+
+        return '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
+          grid + idealLine +
+          (pathD ? '<path d="' + pathD + '" fill="none" stroke="' + lineClr + '" stroke-width="2.2" />' : '') +
+          dots + coldMarker + emptyTxt +
+          '</svg>';
+      }
+
+      function buildErrChartSVG(calc, isPrint) {
+        var W = 420, H = 200;
+        var padL = 38, padR = 14, padT = 16, padB = 28;
+        var pw = W - padL - padR;
+        var ph = H - padT - padB;
+
+        var pts = [];
+        var maxAbs = 8;
+        for (var k = 2; k < calc.rows.length; k++) {
+          if (calc.rows[k].errPct !== null) {
+            pts.push({ x: calc.rows[k].d, y: calc.rows[k].errPct, pass: calc.rows[k].pass });
+            if (Math.abs(calc.rows[k].errPct) + 2 > maxAbs) {
+              maxAbs = Math.ceil(Math.abs(calc.rows[k].errPct) + 2);
+            }
+          }
+        }
+
+        var gridClr = isPrint ? '#e2e8f0' : 'var(--border-strong)';
+        var txtClr = isPrint ? '#475569' : 'var(--text-dim)';
+        var passClr = isPrint ? '#15803d' : '#34d399';
+        var failClr = isPrint ? '#be123c' : '#fb7185';
+        var lineClr = isPrint ? '#0f766e' : '#14b8a6';
+
+        function sx(x) { return padL + ((x - 0.5) / 2.5) * pw; }
+        function sy(y) { return padT + ph / 2 - (y / maxAbs) * (ph / 2); }
+
+        var yZero = sy(0);
+        var yPos5 = sy(TOLERANCE);
+        var yNeg5 = sy(-TOLERANCE);
+
+        var grid = '' +
+          '<line x1="' + padL + '" y1="' + yZero + '" x2="' + (W - padR) + '" y2="' + yZero + '" stroke="' + gridClr + '" stroke-width="1.2" />' +
+          '<line x1="' + padL + '" y1="' + yPos5 + '" x2="' + (W - padR) + '" y2="' + yPos5 + '" stroke="#e11d48" stroke-dasharray="5,3" stroke-width="1.4" />' +
+          '<line x1="' + padL + '" y1="' + yNeg5 + '" x2="' + (W - padR) + '" y2="' + yNeg5 + '" stroke="#e11d48" stroke-dasharray="5,3" stroke-width="1.4" />' +
+          '<text x="' + (padL - 5) + '" y="' + (yPos5 + 3) + '" fill="#e11d48" font-size="9" text-anchor="end" font-family="monospace">+5%</text>' +
+          '<text x="' + (padL - 5) + '" y="' + (yZero + 3) + '" fill="' + txtClr + '" font-size="9" text-anchor="end" font-family="monospace">0%</text>' +
+          '<text x="' + (padL - 5) + '" y="' + (yNeg5 + 3) + '" fill="#e11d48" font-size="9" text-anchor="end" font-family="monospace">-5%</text>';
+
+        for (var gx = 0.5; gx <= 3.01; gx += 0.5) {
+          var xPos = sx(gx);
+          grid += '<text x="' + xPos + '" y="' + (H - 8) + '" fill="' + txtClr + '" font-size="9.5" text-anchor="middle" font-family="monospace">' + gx.toFixed(1) + '</text>';
+        }
+
+        var pathD = '';
+        var dots = '';
+        for (var p = 0; p < pts.length; p++) {
+          var cx = sx(pts[p].x);
+          var cy = sy(pts[p].y);
+          pathD += (p === 0 ? 'M' : 'L') + cx.toFixed(1) + ',' + cy.toFixed(1);
+          dots += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.6" fill="' + (pts[p].pass ? passClr : failClr) + '" />';
+        }
+
+        var emptyTxt = pts.length === 0
+          ? '<text x="' + (W / 2) + '" y="' + (H / 2) + '" fill="' + txtClr + '" font-size="12" text-anchor="middle">Enter 0.50 & 0.75 mm+ to Plot</text>'
+          : '';
+
+        return '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
+          grid +
+          (pathD ? '<path d="' + pathD + '" fill="none" stroke="' + lineClr + '" stroke-width="2" />' : '') +
+          dots + emptyTxt +
+          '</svg>';
+      }
+
+      // =========================================================================
+      // 5. RENDERING
+      // =========================================================================
+      function escapeHtml(str) {
+        return String(str === null || str === undefined ? '' : str)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function applyI18n() {
+        var dict = I18N[state.lang];
+        document.documentElement.lang = state.lang;
+        document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+        var els = document.querySelectorAll('[data-i18n]');
+        for (var i = 0; i < els.length; i++) {
+          var k = els[i].getAttribute('data-i18n');
+          if (dict[k]) els[i].textContent = dict[k];
+        }
+        document.getElementById('btnLang').textContent = dict.langBtn;
+        document.getElementById('sidebarSearch').placeholder = dict.searchPlaceholder;
+        document.getElementById('btnTheme').textContent = state.theme === 'dark' ? '☀️' : '🌙';
+      }
+
+      function renderTagLists() {
+        var q = (state.searchQuery || '').toLowerCase().trim();
+        var sideEl = document.getElementById('sidebarTagList');
+        var mobEl = document.getElementById('mobileTagList');
+        var html = '';
+
+        for (var i = 0; i < state.sheets.length; i++) {
+          var s = state.sheets[i];
+          if (q && (s.tag || '').toLowerCase().indexOf(q) === -1 && (s.plant || '').toLowerCase().indexOf(q) === -1) {
+            continue;
+          }
+          var c = computeCalibration(s);
+          var badgeCls = c.status === 'PASS' ? 'pass' : (c.status === 'FAIL' ? 'fail' : 'pending');
+          var activeCls = s.id === state.activeId ? ' active' : '';
+          html += '' +
+            '<div class="tag-item' + activeCls + '" data-select-tag="' + escapeHtml(s.id) + '">' +
+              '<div style="min-width:0;">' +
+                '<div class="tag-item-name">' + escapeHtml(s.tag || 'UNTITLED') + '</div>' +
+                '<div class="tag-item-sub">' + escapeHtml(s.channel ? ('CH ' + s.channel + ' • ') : '') + escapeHtml(s.date || '') + '</div>' +
+              '</div>' +
+              '<span class="badge ' + badgeCls + '">' + c.status + '</span>' +
+            '</div>';
+        }
+
+        if (!html) {
+          html = '<div style="text-align:center; padding:18px; font-size:12px; color:var(--text-dim);">—</div>';
+        }
+        sideEl.innerHTML = html;
+        mobEl.innerHTML = html;
+      }
+
+      function renderKPIs(s, calc) {
+        var badgeCls = calc.status === 'PASS' ? 'pass' : (calc.status === 'FAIL' ? 'fail' : 'pending');
+        var topBadge = document.getElementById('topStatusBadge');
+        topBadge.style.display = 'inline-flex';
+        topBadge.className = 'badge ' + badgeCls;
+        topBadge.textContent = calc.status;
+
+        document.getElementById('topTagName').textContent = s.tag || 'UNTITLED';
+        document.getElementById('topTagSub').textContent = (s.rackDesc || 'PROXIMITOR® 3300') + (s.channel ? (' • CH ' + s.channel) : '');
+
+        document.getElementById('kpiAvgSF').textContent = calc.avgSF !== null ? calc.avgSF.toFixed(2) : '—';
+        document.getElementById('kpiNomVal').textContent = calc.nom.toFixed(2);
+
+        var maxErrEl = document.getElementById('kpiMaxErr');
+        if (calc.maxErr !== null) {
+          maxErrEl.textContent = (calc.maxErr >= 0 ? '+' : '') + calc.maxErr.toFixed(2) + '%';
+          maxErrEl.style.color = Math.abs(calc.maxErr) <= TOLERANCE ? 'var(--pass-fg)' : 'var(--fail-fg)';
+        } else {
+          maxErrEl.textContent = '—';
+          maxErrEl.style.color = 'var(--text-dim)';
+        }
+
+        document.getElementById('kpiColdGap').textContent = calc.coldGapMm.toFixed(3);
+        document.getElementById('kpiColdV').textContent = calc.coldV;
+
+        var deskBadge = document.getElementById('kpiStatusDesktop');
+        deskBadge.className = 'badge ' + badgeCls;
+        deskBadge.textContent = calc.status;
+        document.getElementById('kpiFilledDesktop').textContent = calc.filledActive + ' / ' + calc.totalActive;
+        document.getElementById('readingsCounter').textContent = calc.filledActive + '/' + calc.totalActive;
+      }
+
+      function renderTable(s, calc) {
+        var tbody = document.getElementById('readingsTbody');
+        var html = '';
+        for (var i = 0; i < calc.rows.length; i++) {
+          var r = calc.rows[i];
+          var rawVal = (s.voltages && s.voltages[i] !== undefined && s.voltages[i] !== null) ? s.voltages[i] : '';
+          var stepTxt = i < 2 ? 'n/a' : (r.stepSF !== null ? r.stepSF.toFixed(2) : '—');
+          var cumTxt = i < 2 ? 'n/a' : (r.cumSF !== null ? r.cumSF.toFixed(2) : '—');
+          var errTxt = i < 2 ? 'n/a' : (r.errPct !== null ? ((r.errPct >= 0 ? '+' : '') + r.errPct.toFixed(2) + '%') : '—');
+          var errStyle = r.errPct !== null ? ('color:' + (r.pass ? 'var(--pass-fg)' : 'var(--fail-fg)') + '; font-weight:800;') : 'color:var(--text-dim);';
+
+          var statusBadge = '<span style="color:var(--text-dim);">—</span>';
+          if (r.neglected) {
+            statusBadge = '<span style="font-size:10px; color:var(--text-dim); font-weight:700;">IGN</span>';
+          } else if (r.errPct !== null) {
+            if (r.inLinear) {
+              statusBadge = '<span class="badge ' + (r.pass ? 'pass' : 'fail') + '">' + (r.pass ? 'PASS' : 'FAIL') + '</span>';
+            } else {
+              statusBadge = '<span style="font-size:10px; color:var(--text-dim);">OUT</span>';
+            }
+          }
+
+          var rowCls = r.neglected ? 'neglected-row' : (r.inLinear ? 'lin-row' : '');
+          html += '' +
+            '<tr class="' + rowCls + '">' +
+              '<td class="mono" style="font-weight:800;">' + r.d.toFixed(2) + '</td>' +
+              '<td><input type="number" step="0.001" inputmode="decimal" class="v-input" data-v-idx="' + i + '" value="' + escapeHtml(rawVal) + '" placeholder="—" /></td>' +
+              '<td class="mono" id="cell_step_' + i + '" style="color:var(--text-muted);">' + stepTxt + '</td>' +
+              '<td class="mono" id="cell_cum_' + i + '" style="font-weight:700;">' + cumTxt + '</td>' +
+              '<td class="mono" id="cell_err_' + i + '" style="' + errStyle + '">' + errTxt + '</td>' +
+              '<td id="cell_st_' + i + '">' + statusBadge + '</td>' +
+            '</tr>';
+        }
+        tbody.innerHTML = html;
+      }
+
+      function updateTableCalculatedCells(calc) {
+        for (var i = 0; i < calc.rows.length; i++) {
+          var r = calc.rows[i];
+          var stepEl = document.getElementById('cell_step_' + i);
+          var cumEl = document.getElementById('cell_cum_' + i);
+          var errEl = document.getElementById('cell_err_' + i);
+          var stEl = document.getElementById('cell_st_' + i);
+          if (!stepEl) continue;
+
+          stepEl.textContent = i < 2 ? 'n/a' : (r.stepSF !== null ? r.stepSF.toFixed(2) : '—');
+          cumEl.textContent = i < 2 ? 'n/a' : (r.cumSF !== null ? r.cumSF.toFixed(2) : '—');
+          errEl.textContent = i < 2 ? 'n/a' : (r.errPct !== null ? ((r.errPct >= 0 ? '+' : '') + r.errPct.toFixed(2) + '%') : '—');
+          errEl.style.color = r.errPct !== null ? (r.pass ? 'var(--pass-fg)' : 'var(--fail-fg)') : 'var(--text-dim)';
+          errEl.style.fontWeight = r.errPct !== null ? '800' : '400';
+
+          if (r.neglected) {
+            stEl.innerHTML = '<span style="font-size:10px; color:var(--text-dim); font-weight:700;">IGN</span>';
+          } else if (r.errPct !== null) {
+            if (r.inLinear) {
+              stEl.innerHTML = '<span class="badge ' + (r.pass ? 'pass' : 'fail') + '">' + (r.pass ? 'PASS' : 'FAIL') + '</span>';
+            } else {
+              stEl.innerHTML = '<span style="font-size:10px; color:var(--text-dim);">OUT</span>';
+            }
+          } else {
+            stEl.innerHTML = '<span style="color:var(--text-dim);">—</span>';
+          }
+        }
+      }
+
+      function renderCharts(calc) {
+        document.getElementById('chartCalBox').innerHTML = buildCalChartSVG(calc, false);
+        document.getElementById('chartErrBox').innerHTML = buildErrChartSVG(calc, false);
+      }
+
+      function renderMetaForm(s) {
+        var grid = document.getElementById('metaFormGrid');
+        var html = '';
+        for (var i = 0; i < META_FIELDS.length; i++) {
+          var f = META_FIELDS[i];
+          var lbl = state.lang === 'ar' ? f.labelAr : f.labelEn;
+          var val = s[f.key] !== undefined && s[f.key] !== null ? s[f.key] : '';
+          var stepAttr = f.step ? (' step="' + f.step + '"') : '';
+          var cls = 'input' + (f.mono ? ' mono' : '');
+          html += '' +
+            '<div>' +
+              '<label class="field-label">' + escapeHtml(lbl) + '</label>' +
+              '<input type="' + f.type + '"' + stepAttr + ' class="' + cls + '" data-meta-key="' + f.key + '" value="' + escapeHtml(val) + '" />' +
+            '</div>';
+        }
+        grid.innerHTML = html;
+      }
+
+      function renderAll() {
+        applyI18n();
+        renderTagLists();
+
+        var s = getActiveSheet();
+        var emptyEl = document.getElementById('emptyStateView');
+        var workEl = document.getElementById('activeWorkspace');
+        var btnCert = document.getElementById('btnTopCert');
+        var btnCsv = document.getElementById('btnTopCsv');
+        var topBadge = document.getElementById('topStatusBadge');
+
+        if (!s) {
+          emptyEl.style.display = 'block';
+          workEl.style.display = 'none';
+          btnCert.style.display = 'none';
+          btnCsv.style.display = 'none';
+          topBadge.style.display = 'none';
+          document.getElementById('topTagName').textContent = 'PROXIMITOR®';
+          document.getElementById('topTagSub').textContent = I18N[state.lang].appSub;
+          return;
+        }
+
+        emptyEl.style.display = 'none';
+        workEl.style.display = 'block';
+        btnCert.style.display = 'inline-flex';
+        btnCsv.style.display = '';
+
+        var calc = computeCalibration(s);
+        renderKPIs(s, calc);
+        renderTable(s, calc);
+        renderCharts(calc);
+        renderMetaForm(s);
+      }
+
+      // =========================================================================
+      // 6. ACTIONS (New Tag, Duplicate, Delete, Clear Volts, Excel/JSON/CSV)
+      // =========================================================================
+      function addNewTag() {
+        var s = createBlankSheet();
+        state.sheets.push(s);
+        state.activeId = s.id;
+        saveState();
+        switchMobilePane('paneReadings');
+        renderAll();
+        showToast(state.lang === 'ar' ? ('تم إنشاء ' + s.tag + ' بخانات فولت فارغة') : ('Created ' + s.tag + ' with blank voltages'));
+        // Focus directly on 0.50 mm input (index 2)
+        setTimeout(function () {
+          var firstActive = document.querySelector('.v-input[data-v-idx="2"]');
+          if (firstActive) firstActive.focus();
+        }, 60);
+      }
+
+      function duplicateTag() {
+        var s = getActiveSheet();
+        if (!s) return;
+        var copy = JSON.parse(JSON.stringify(s));
+        copy.id = 'tag_' + Date.now();
+        copy.tag = (s.tag || 'TAG') + '-COPY';
+        state.sheets.push(copy);
+        state.activeId = copy.id;
+        saveState();
+        renderAll();
+        showToast(state.lang === 'ar' ? ('تم النسخ: ' + copy.tag) : ('Duplicated as ' + copy.tag));
+      }
+
+      function requestDeleteTag() {
+        var s = getActiveSheet();
+        if (!s) return;
+        openConfirm(
+          state.lang === 'ar' ? 'حذف التاج' : 'Delete Tag',
+          state.lang === 'ar' ? ('هل أنت متأكد من حذف "' + s.tag + '"؟') : ('Are you sure you want to delete "' + s.tag + '"?'),
+          function () {
+            state.sheets = state.sheets.filter(function (item) { return item.id !== s.id; });
+            state.activeId = state.sheets.length ? state.sheets[0].id : null;
+            saveState();
+            renderAll();
+            showToast(state.lang === 'ar' ? 'تم حذف التاج' : 'Tag deleted');
+          }
+        );
+      }
+
+      function requestClearVolts() {
+        var s = getActiveSheet();
+        if (!s) return;
+        openConfirm(
+          state.lang === 'ar' ? 'مسح قراءات الفولت' : 'Clear Voltages',
+          state.lang === 'ar' ? 'هل تريد مسح جميع خانات الفولت لهذا التاج؟' : 'Clear all voltage readings for this tag?',
+          function () {
+            s.voltages = DISPLACEMENTS.map(function () { return ''; });
+            saveState();
+            renderAll();
+            showToast(state.lang === 'ar' ? 'تم مسح خانات الفولت' : 'Voltages cleared');
+          }
+        );
+      }
+
+      // --- EXCEL IMPORT (Tag Name = Excel File Name) ---
+      function parseExcelDate(val) {
+        if (!val) return new Date().toISOString().split('T')[0];
+        if (typeof val === 'number' && val > 20000) {
+          var d = new Date(Math.round((val - 25569) * 86400 * 1000));
+          if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
+        }
+        var str = String(val).trim();
+        var m = str.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+        if (m) {
+          return m[3] + '-' + (m[2].length === 1 ? '0' + m[2] : m[2]) + '-' + (m[1].length === 1 ? '0' + m[1] : m[1]);
+        }
+        return str;
+      }
+
+      function getCellVal(ws, addr) {
+        var cell = ws[addr];
+        return cell && cell.v !== undefined && cell.v !== null ? cell.v : '';
+      }
+
+      function extractSheetFromExcel(ws, fallbackName) {
+        // Read voltages from standard Bently Nevada sheet layout (B13..B37 / C13..C37) or scan rows
+        var volts = DISPLACEMENTS.map(function () { return ''; });
+        var foundCount = 0;
+
+        // Scan sheet rows for displacement -> voltage pairs
+        var range = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : null;
+        if (!range) return null;
+
+        for (var r = range.s.r; r <= range.e.r; r++) {
+          for (var c = range.s.c; c <= Math.min(range.e.c, 6); c++) {
+            var cellD = ws[XLSX.utils.encode_cell({ r: r, c: c })];
+            if (!cellD || cellD.v === '' || cellD.v === null || cellD.v === undefined) continue;
+            var dNum = parseFloat(cellD.v);
+            if (isNaN(dNum)) continue;
+            for (var di = 0; di < DISPLACEMENTS.length; di++) {
+              if (Math.abs(dNum - DISPLACEMENTS[di]) < 0.005 && volts[di] === '') {
+                var cellV = ws[XLSX.utils.encode_cell({ r: r, c: c + 1 })];
+                if (cellV && cellV.v !== '' && cellV.v !== null && cellV.v !== undefined) {
+                  var vNum = parseFloat(cellV.v);
+                  if (!isNaN(vNum)) {
+                    volts[di] = vNum;
+                    foundCount++;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (foundCount < 2) return null;
+
+        var sheet = createBlankSheet(fallbackName);
+        sheet.voltages = volts;
+
+        // Extract standard metadata cells if present (G9..G31)
+        var cust = getCellVal(ws, 'G9');
+        var plant = getCellVal(ws, 'G10');
+        var dt = getCellVal(ws, 'G11');
+        var ps = getCellVal(ws, 'G12');
+        var unit = getCellVal(ws, 'G14');
+        var rack1 = getCellVal(ws, 'G15');
+        var rack2 = getCellVal(ws, 'H15');
+        var mpos = getCellVal(ws, 'G16');
+        var ch = getCellVal(ws, 'G17');
+        var ploc = getCellVal(ws, 'G18');
+        var pPN = getCellVal(ws, 'G21');
+        var pSN = getCellVal(ws, 'G22');
+        var cPN = getCellVal(ws, 'G24');
+        var cSN = getCellVal(ws, 'G25');
+        var xPN = getCellVal(ws, 'G26');
+        var xSN = getCellVal(ws, 'G27');
+        var sens = parseFloat(getCellVal(ws, 'G30'));
+        var cg = parseFloat(getCellVal(ws, 'G31'));
+
+        if (cust !== '') sheet.customer = String(cust);
+        if (plant !== '') sheet.plant = String(plant);
+        if (dt !== '') sheet.date = parseExcelDate(dt);
+        if (ps !== '') sheet.productService = String(ps);
+        if (unit !== '') sheet.unit = String(unit);
+        if (rack1 !== '' || rack2 !== '') sheet.rackDesc = (String(rack1) + ' ' + String(rack2)).trim();
+        if (mpos !== '') sheet.monitorPos = String(mpos);
+        if (ch !== '') sheet.channel = String(ch);
+        if (ploc !== '') sheet.probeLocation = String(ploc);
+        if (pPN !== '') sheet.probePN = String(pPN);
+        if (pSN !== '') sheet.probeSN = String(pSN);
+        if (cPN !== '') sheet.cablePN = String(cPN);
+        if (cSN !== '') sheet.cableSN = String(cSN);
+        if (xPN !== '') sheet.proxPN = String(xPN);
+        if (xSN !== '') sheet.proxSN = String(xSN);
+        if (!isNaN(sens) && sens > 0) sheet.nominalSensitivity = sens;
+        if (!isNaN(cg) && cg > 0) sheet.coldGapVolts = cg;
+
+        return sheet;
+      }
+
+      function handleExcelFile(file) {
+        if (!file) return;
+        if (typeof XLSX === 'undefined') {
+          showToast(state.lang === 'ar' ? 'مكتبة الإكسل غير محمّلة (تحتاج إنترنت أول مرة)' : 'Excel library not loaded');
+          return;
+        }
+        var baseFileName = file.name.replace(/\.[^/.]+$/, '').trim() || 'IMPORTED-TAG';
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            var data = new Uint8Array(ev.target.result);
+            var wb = XLSX.read(data, { type: 'array' });
+            var extracted = [];
+            for (var i = 0; i < wb.SheetNames.length; i++) {
+              var sName = wb.SheetNames[i];
+              var ws = wb.Sheets[sName];
+              var item = extractSheetFromExcel(ws, sName);
+              if (item) extracted.push({ sheet: item, origName: sName });
+            }
+
+            if (extracted.length === 0) {
+              showToast(state.lang === 'ar' ? 'لم يتم العثور على بيانات معايرة صالحة في الملف' : 'No valid calibration readings found in file');
+              return;
+            }
+
+            for (var j = 0; j < extracted.length; j++) {
+              var sh = extracted[j].sheet;
+              sh.tag = extracted.length === 1 ? baseFileName : (baseFileName + ' - ' + extracted[j].origName);
+              state.sheets.push(sh);
+            }
+            state.activeId = extracted[0].sheet.id;
+            saveState();
+            switchMobilePane('paneReadings');
+            renderAll();
+            showToast(state.lang === 'ar'
+              ? ('تم استيراد ' + extracted.length + ' تاج من ' + file.name)
+              : ('Imported ' + extracted.length + ' tag(s) from ' + file.name));
+          } catch (err) {
+            showToast(state.lang === 'ar' ? 'تعذر قراءة ملف الإكسل' : 'Failed to parse Excel file');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+
+      // --- CSV EXPORT ---
+      function exportCSV() {
+        var s = getActiveSheet();
+        if (!s) return;
+        var c = computeCalibration(s);
+        var rows = [
+          ['PROXIMITOR CALIBRATION SHEET'],
+          ['Tag #', s.tag, 'Channel', s.channel, 'Customer', s.customer, 'Plant', s.plant, 'Date', s.date],
+          ['Nominal Sensitivity (V/mm)', c.nom, 'Cold Gap (-V)', c.coldV, 'Cold Gap (mm)', c.coldGapMm.toFixed(3), 'Result', c.status],
+          [],
+          ['Displacement (mm)', 'GAP (-Volts)', 'Step SF (V/mm)', 'Cum. ISF (V/mm)', 'SF Error (%)', 'Status']
+        ];
+        for (var i = 0; i < c.rows.length; i++) {
+          var r = c.rows[i];
+          var stTxt = r.neglected ? 'IGN' : (r.errPct !== null ? (r.inLinear ? (r.pass ? 'PASS' : 'FAIL') : 'OUT') : '');
+          rows.push([
+            r.d.toFixed(2),
+            r.v !== null ? r.v.toFixed(3) : '',
+            i < 2 ? 'n/a' : (r.stepSF !== null ? r.stepSF.toFixed(2) : ''),
+            i < 2 ? 'n/a' : (r.cumSF !== null ? r.cumSF.toFixed(2) : ''),
+            i < 2 ? 'n/a' : (r.errPct !== null ? r.errPct.toFixed(2) + '%' : ''),
+            stTxt
+          ]);
+        }
+        var csv = rows.map(function (r) {
+          return r.map(function (cell) { return '"' + String(cell === null || cell === undefined ? '' : cell).replace(/"/g, '""') + '"'; }).join(',');
+        }).join('\n');
+        downloadFile(csv, 'Calibration_' + (s.tag || 'Tag') + '.csv', 'text/csv;charset=utf-8;');
+        showToast('CSV Exported');
+      }
+
+      // --- JSON BACKUP & RESTORE ---
+      function exportJSON() {
+        var json = JSON.stringify(state.sheets, null, 2);
+        downloadFile(json, 'proximitor_backup_' + new Date().toISOString().split('T')[0] + '.json', 'application/json');
+        showToast(state.lang === 'ar' ? 'تم تصدير النسخة الاحتياطية JSON' : 'JSON Backup Exported');
+      }
+
+      function handleJsonFile(file) {
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          try {
+            var parsed = JSON.parse(ev.target.result);
+            if (!Array.isArray(parsed)) throw new Error('Invalid');
+            state.sheets = parsed;
+            state.activeId = parsed.length ? parsed[0].id : null;
+            saveState();
+            renderAll();
+            showToast(state.lang === 'ar' ? 'تم استيراد التاجات بنجاح' : 'Tags imported successfully');
+          } catch (e) {
+            showToast(state.lang === 'ar' ? 'ملف JSON غير صالح' : 'Invalid JSON file');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      function downloadFile(content, filename, mime) {
+        var blob = new Blob([content], { type: mime });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      // =========================================================================
+      // 7. VALIDITY CERTIFICATE (With Embedded Graphs)
+      // =========================================================================
+      function addMonthsToDate(dateStr, months) {
+        var d = dateStr ? new Date(dateStr) : new Date();
+        if (isNaN(d.getTime())) d = new Date();
+        d.setMonth(d.getMonth() + months);
+        return d.toISOString().split('T')[0];
+      }
+
+      function openCertificateModal() {
+        var s = getActiveSheet();
+        if (!s) return;
+        var cleanTag = (s.tag || 'TAG').replace(/[^a-zA-Z0-9-_]/g, '');
+        var yr = (s.date || new Date().toISOString().split('T')[0]).slice(0, 4);
+        document.getElementById('certNoInput').value = 'CERT-' + cleanTag + '-' + yr;
+        document.getElementById('certPeriodSelect').value = '12';
+        document.getElementById('certValidUntilInput').value = addMonthsToDate(s.date, 12);
+        renderCertificatePreview();
+        document.getElementById('certModal').classList.add('open');
+      }
+
+      function renderCertificatePreview() {
+        var s = getActiveSheet();
+        if (!s) return;
+        var calc = computeCalibration(s);
+        var certNo = document.getElementById('certNoInput').value || '-';
+        var validUntil = document.getElementById('certValidUntilInput').value || '-';
+        var refDev = document.getElementById('certRefDevInput').value || '-';
+        var calBy = document.getElementById('certCalByInput').value || '________________';
+        var appBy = document.getElementById('certAppByInput').value || '________________';
+
+        var stampCls = calc.status === 'PASS' ? 'pass' : (calc.status === 'FAIL' ? 'fail' : 'pending');
+        var stampTxt = calc.status === 'PASS' ? 'VALID / PASS' : (calc.status === 'FAIL' ? 'REJECTED / FAIL' : 'INCOMPLETE / PENDING');
+        var stmt = calc.status === 'PASS'
+          ? 'This is to certify that the above Proximity Probe System has been calibrated within the linear range (0.50 – 2.25 mm) and meets the ±5.0% Incremental Scale Factor tolerance.'
+          : (calc.status === 'FAIL'
+            ? 'NOTICE: One or more measurements within the linear range (0.50 – 2.25 mm) exceed the ±5.0% Incremental Scale Factor tolerance. Probe system requires inspection or replacement.'
+            : 'Calibration measurements are incomplete. Complete readings in the 0.50 – 2.25 mm range to issue a final pass/fail determination.');
+
+        var rowsHtml = '';
+        for (var i = 0; i < calc.rows.length; i++) {
+          var r = calc.rows[i];
+          var vTxt = r.v !== null ? r.v.toFixed(3) : '—';
+          var stpTxt = i < 2 ? 'n/a' : (r.stepSF !== null ? r.stepSF.toFixed(2) : '—');
+          var isfTxt = i < 2 ? 'n/a' : (r.cumSF !== null ? r.cumSF.toFixed(2) : '—');
+          var errTxt = i < 2 ? 'n/a' : (r.errPct !== null ? ((r.errPct >= 0 ? '+' : '') + r.errPct.toFixed(2) + '%') : '—');
+          var resTxt = r.neglected ? 'IGN' : (r.errPct !== null ? (r.inLinear ? (r.pass ? 'PASS' : 'FAIL') : 'OUT') : '—');
+          var resColor = r.neglected ? '#94a3b8' : (r.errPct !== null && r.inLinear ? (r.pass ? '#15803d' : '#be123c') : '#64748b');
+          var certRowCls = r.neglected ? 'neglected-row' : (r.inLinear ? 'lin-row' : '');
+
+          rowsHtml += '' +
+            '<tr class="' + certRowCls + '">' +
+              '<td>' + r.d.toFixed(2) + '</td>' +
+              '<td><strong>' + vTxt + '</strong></td>' +
+              '<td>' + stpTxt + '</td>' +
+              '<td>' + isfTxt + '</td>' +
+              '<td style="color:' + resColor + '; font-weight:700;">' + errTxt + '</td>' +
+              '<td style="color:' + resColor + '; font-weight:800;">' + resTxt + '</td>' +
+            '</tr>';
+        }
+
+        var chart1Svg = buildCalChartSVG(calc, true);
+        var chart2Svg = buildErrChartSVG(calc, true);
+
+        var html = '' +
+          '<div class="cert-header">' +
+            '<div>' +
+              '<div style="font-size:17px; font-weight:900; letter-spacing:0.3px;">PROXIMITOR® CALIBRATION & VALIDITY CERTIFICATE</div>' +
+              '<div style="font-size:11px; color:#475569;">Bently Nevada • 3300 Series Proximity Probe Verification</div>' +
+            '</div>' +
+            '<div style="text-align:right;">' +
+              '<span class="cert-stamp ' + stampCls + '">' + stampTxt + '</span>' +
+              '<div style="font-size:10.5px; margin-top:4px; font-family:monospace;"><strong>Cert #:</strong> ' + escapeHtml(certNo) + '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="cert-section-title">1. Certificate & Equipment Identification</div>' +
+          '<div class="cert-info-grid">' +
+            '<div class="cert-info-item"><span>Tag #: </span><strong>' + escapeHtml(s.tag || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Channel: </span><strong>' + escapeHtml(s.channel || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Customer / Plant: </span><strong>' + escapeHtml((s.customer || '-') + ' / ' + (s.plant || '-')) + '</strong></div>' +
+            '<div class="cert-info-item"><span>Cal. Date: </span><strong>' + escapeHtml(s.date || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Valid Until: </span><strong>' + escapeHtml(validUntil) + '</strong></div>' +
+            '<div class="cert-info-item"><span>Ref. Calibrator: </span><strong>' + escapeHtml(refDev) + '</strong></div>' +
+            '<div class="cert-info-item"><span>Probe P/N: </span><strong>' + escapeHtml(s.probePN || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Ext. Cable P/N: </span><strong>' + escapeHtml(s.cablePN || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Proximitor P/N: </span><strong>' + escapeHtml(s.proxPN || '-') + '</strong></div>' +
+          '</div>' +
+
+          '<div class="cert-section-title">2. Summary & Acceptance Criteria (±5.0% Linear Range: 0.50 – 2.25 mm)</div>' +
+          '<div class="cert-info-grid">' +
+            '<div class="cert-info-item"><span>Nominal SF: </span><strong>' + calc.nom.toFixed(2) + ' V/mm</strong></div>' +
+            '<div class="cert-info-item"><span>Avg. Measured SF: </span><strong>' + (calc.avgSF !== null ? calc.avgSF.toFixed(2) + ' V/mm' : '—') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Max Linear Error: </span><strong>' + (calc.maxErr !== null ? ((calc.maxErr >= 0 ? '+' : '') + calc.maxErr.toFixed(2) + '%') : '—') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Cold Gap: </span><strong>' + calc.coldGapMm.toFixed(3) + ' mm @ -' + calc.coldV + 'V</strong></div>' +
+            '<div class="cert-info-item"><span>Unit / Pos: </span><strong>' + escapeHtml((s.unit || '-') + ' / ' + (s.monitorPos || '-')) + '</strong></div>' +
+            '<div class="cert-info-item"><span>Status: </span><strong>' + calc.status + '</strong></div>' +
+          '</div>' +
+
+          '<div class="cert-section-title">3. Calibration Measurements (0.00 & 0.25 mm Neglected)</div>' +
+          '<table class="cert-table">' +
+            '<thead><tr><th>Disp. (mm)</th><th>GAP (-V)</th><th>Step SF (V/mm)</th><th>Cum. ISF (V/mm)</th><th>SF Error (%)</th><th>Result</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>' +
+
+          '<div class="cert-section-title">4. Calibration & Linearity Curves</div>' +
+          '<div class="cert-charts-grid">' +
+            '<div class="cert-chart-card"><div class="cert-chart-title">Calibration Curve: GAP (-V) vs Displacement (mm)</div>' + chart1Svg + '</div>' +
+            '<div class="cert-chart-card"><div class="cert-chart-title">Scale Factor Error (%) — ±5% Tolerance</div>' + chart2Svg + '</div>' +
+          '</div>' +
+
+          '<div style="margin-top:10px; padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:10.5px; color:#334155;">' +
+            '<strong>Validity Statement:</strong> ' + stmt +
+          '</div>' +
+
+          '<div class="cert-sigs">' +
+            '<div><div style="color:#64748b;">Calibrated By:</div><div style="margin-top:14px; font-weight:700;">' + escapeHtml(calBy) + '</div></div>' +
+            '<div><div style="color:#64748b;">Approved By:</div><div style="margin-top:14px; font-weight:700;">' + escapeHtml(appBy) + '</div></div>' +
+            '<div><div style="color:#64748b;">Issue Date:</div><div style="margin-top:14px; font-weight:700; font-family:monospace;">' + new Date().toISOString().split('T')[0] + '</div></div>' +
+          '</div>';
+
+        document.getElementById('certPaperPreview').innerHTML = html;
+      }
+
+      // =========================================================================
+      // 8. UI HELPERS (Mobile Tabs, Modals, Toast)
+      // =========================================================================
+      function switchMobilePane(paneId) {
+        state.activePane = paneId;
+        var panes = document.querySelectorAll('.mobile-pane');
+        for (var i = 0; i < panes.length; i++) {
+          panes[i].classList.toggle('active', panes[i].id === paneId);
+        }
+        var navBtns = document.querySelectorAll('.nav-btn');
+        for (var j = 0; j < navBtns.length; j++) {
+          navBtns[j].classList.toggle('active', navBtns[j].getAttribute('data-pane') === paneId);
+        }
+      }
+
+      function openConfirm(title, msg, onOk) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMsg').textContent = msg;
+        pendingConfirmCallback = onOk;
+        document.getElementById('confirmModal').classList.add('open');
+      }
+
+      function closeConfirm() {
+        document.getElementById('confirmModal').classList.remove('open');
+        pendingConfirmCallback = null;
+      }
+
+      function showToast(msg) {
+        var el = document.getElementById('toastEl');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+      }
+
+      // =========================================================================
+      // 9. EVENT BINDING
+      // =========================================================================
+      function bindEvents() {
+        // New Tag buttons
+        ['btnSidebarNew', 'btnTopNew', 'btnEmptyNew', 'btnMobNew'].forEach(function (id) {
+          document.getElementById(id).addEventListener('click', addNewTag);
+        });
+
+        // Excel Import buttons
+        var excelIn = document.getElementById('excelFileInput');
+        ['btnSidebarExcel', 'btnTopExcel', 'btnEmptyExcel', 'btnMobExcel'].forEach(function (id) {
+          document.getElementById(id).addEventListener('click', function () {
+            excelIn.value = '';
+            excelIn.click();
+          });
+        });
+        excelIn.addEventListener('change', function (e) {
+          if (e.target.files && e.target.files[0]) handleExcelFile(e.target.files[0]);
+        });
+
+        // JSON Backup/Restore buttons
+        var jsonIn = document.getElementById('jsonFileInput');
+        ['btnSidebarExportJson', 'btnMobExportJson'].forEach(function (id) {
+          document.getElementById(id).addEventListener('click', exportJSON);
+        });
+        ['btnSidebarImportJson', 'btnEmptyJson', 'btnMobImportJson'].forEach(function (id) {
+          document.getElementById(id).addEventListener('click', function () {
+            jsonIn.value = '';
+            jsonIn.click();
+          });
+        });
+        jsonIn.addEventListener('change', function (e) {
+          if (e.target.files && e.target.files[0]) handleJsonFile(e.target.files[0]);
+        });
+
+        // CSV Export
+        document.getElementById('btnTopCsv').addEventListener('click', exportCSV);
+        document.getElementById('btnMobCsv').addEventListener('click', exportCSV);
+
+        // Validity Certificate
+        document.getElementById('btnTopCert').addEventListener('click', openCertificateModal);
+        document.getElementById('btnMobCert').addEventListener('click', openCertificateModal);
+        document.getElementById('btnCloseCert').addEventListener('click', function () {
+          document.getElementById('certModal').classList.remove('open');
+        });
+        document.getElementById('btnPrintCert').addEventListener('click', function () {
+          renderCertificatePreview();
+          window.print();
+        });
+        document.getElementById('certPeriodSelect').addEventListener('change', function () {
+          var val = this.value;
+          var s = getActiveSheet();
+          if (val !== 'custom' && s) {
+            document.getElementById('certValidUntilInput').value = addMonthsToDate(s.date, parseInt(val, 10));
+          }
+          renderCertificatePreview();
+        });
+        ['certNoInput', 'certValidUntilInput', 'certRefDevInput', 'certCalByInput', 'certAppByInput'].forEach(function (id) {
+          document.getElementById(id).addEventListener('input', renderCertificatePreview);
+        });
+
+        // Clear Volts, Duplicate, Delete
+        document.getElementById('btnClearVolts').addEventListener('click', requestClearVolts);
+        document.getElementById('btnDuplicateTag').addEventListener('click', duplicateTag);
+        document.getElementById('btnDeleteTag').addEventListener('click', requestDeleteTag);
+
+        // Theme & Language
+        document.getElementById('btnTheme').addEventListener('click', function () {
+          state.theme = state.theme === 'dark' ? 'light' : 'dark';
+          document.body.classList.toggle('light', state.theme === 'light');
+          safeSetStorage('proximitor_theme', state.theme);
+          applyI18n();
+        });
+        document.getElementById('btnLang').addEventListener('click', function () {
+          state.lang = state.lang === 'ar' ? 'en' : 'ar';
+          safeSetStorage('proximitor_lang', state.lang);
+          renderAll();
+        });
+
+        // Search
+        document.getElementById('sidebarSearch').addEventListener('input', function (e) {
+          state.searchQuery = e.target.value;
+          renderTagLists();
+        });
+
+        // Tag Selection (Delegated)
+        function onTagClick(e) {
+          var item = e.target.closest('[data-select-tag]');
+          if (!item) return;
+          state.activeId = item.getAttribute('data-select-tag');
+          switchMobilePane('paneReadings');
+          renderAll();
+        }
+        document.getElementById('sidebarTagList').addEventListener('click', onTagClick);
+        document.getElementById('mobileTagList').addEventListener('click', onTagClick);
+
+        // Mobile Bottom Nav
+        document.getElementById('mobileBottomNav').addEventListener('click', function (e) {
+          var btn = e.target.closest('.nav-btn');
+          if (!btn) return;
+          switchMobilePane(btn.getAttribute('data-pane'));
+        });
+
+        // Voltage Input Live Updates (Delegated)
+        var tbody = document.getElementById('readingsTbody');
+        tbody.addEventListener('input', function (e) {
+          if (!e.target.classList.contains('v-input')) return;
+          var s = getActiveSheet();
+          if (!s) return;
+          var idx = parseInt(e.target.getAttribute('data-v-idx'), 10);
+          s.voltages[idx] = e.target.value;
+          saveState();
+          var calc = computeCalibration(s);
+          updateTableCalculatedCells(calc);
+          renderKPIs(s, calc);
+          renderCharts(calc);
+          renderTagLists();
+        });
+
+        // Enter key moves to next voltage input
+        tbody.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && e.target.classList.contains('v-input')) {
+            e.preventDefault();
+            var idx = parseInt(e.target.getAttribute('data-v-idx'), 10);
+            var next = tbody.querySelector('.v-input[data-v-idx="' + (idx + 1) + '"]');
+            if (next) {
+              next.focus();
+              next.select();
+            } else {
+              e.target.blur();
+            }
+          }
+        });
+
+        // Metadata Form Live Updates (Delegated)
+        document.getElementById('metaFormGrid').addEventListener('input', function (e) {
+          var key = e.target.getAttribute('data-meta-key');
+          if (!key) return;
+          var s = getActiveSheet();
+          if (!s) return;
+          s[key] = e.target.value;
+          saveState();
+          var calc = computeCalibration(s);
+          renderKPIs(s, calc);
+          if (key === 'nominalSensitivity' || key === 'coldGapVolts') {
+            updateTableCalculatedCells(calc);
+            renderCharts(calc);
+          }
+          if (key === 'tag' || key === 'channel' || key === 'date' || key === 'nominalSensitivity') {
+            renderTagLists();
+          }
+        });
+
+        // Confirm Modal
+        document.getElementById('btnConfirmCancel').addEventListener('click', closeConfirm);
+        document.getElementById('btnConfirmOk').addEventListener('click', function () {
+          var cb = pendingConfirmCallback;
+          closeConfirm();
+          if (typeof cb === 'function') cb();
+        });
+      }
+
+      // =========================================================================
+      // 10. INIT
+      // =========================================================================
+      window.addEventListener('DOMContentLoaded', function () {
+        loadState();
+        bindEvents();
+        renderAll();
+      });
+    })();
+  </script>
+</body>
+</html>
