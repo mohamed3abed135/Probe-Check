@@ -763,7 +763,7 @@
     @media print {
       @page { size: A4 portrait; margin: 8mm; }
       body { background: #fff !important; color: #000 !important; }
-      .app-shell, .bottom-nav, .toast, #confirmModal, #installHelpModal, .no-print { display: none !important; }
+      .app-shell, .bottom-nav, .toast, #confirmModal, #newTagModal, #installHelpModal, .no-print { display: none !important; }
       #certModal {
         position: static !important;
         display: block !important;
@@ -1081,6 +1081,24 @@
     </div>
   </div>
 
+  <!-- ==================== NEW TAG NAME MODAL ==================== -->
+  <div class="modal-backdrop" id="newTagModal">
+    <div class="modal-card">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div class="card-title">🏷️ <span data-i18n="newTagModalTitle">Create New Tag</span></div>
+        <button type="button" class="btn btn-sm" id="btnNewTagClose">✕</button>
+      </div>
+      <div style="margin-bottom:16px;">
+        <label class="field-label" for="newTagNameInput" data-i18n="newTagNameLabel">Tag Name / Number</label>
+        <input type="text" id="newTagNameInput" class="input mono" placeholder="e.g. GE-302901A" autocomplete="off" />
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn btn-sm" id="btnNewTagCancel" data-i18n="cancel">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnNewTagCreate" data-i18n="createTag">Start Calibration</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== PWA INSTALL DIAGNOSTIC MODAL ==================== -->
   <div class="modal-backdrop" id="installHelpModal">
     <div class="modal-card">
@@ -1144,6 +1162,9 @@
           certRefDevLabel: 'جهاز المعايرة المرجعي',
           certCalByLabel: 'القائم بالمعايرة',
           certAppByLabel: 'المعتمد',
+          newTagModalTitle: 'إنشاء تاج جديد',
+          newTagNameLabel: 'اسم / رقم التاج (Tag Name)',
+          createTag: 'ابدأ المعايرة',
           cancel: 'إلغاء',
           confirm: 'تأكيد',
           searchPlaceholder: 'بحث عن تاج...',
@@ -1183,6 +1204,9 @@
           certRefDevLabel: 'Reference Calibrator',
           certCalByLabel: 'Calibrated By',
           certAppByLabel: 'Approved By',
+          newTagModalTitle: 'Create New Tag',
+          newTagNameLabel: 'Tag Name / Number',
+          createTag: 'Start Calibration',
           cancel: 'Cancel',
           confirm: 'Confirm',
           searchPlaceholder: 'Search tag...',
@@ -1759,7 +1783,28 @@
       // 6. ACTIONS
       // =========================================================================
       function addNewTag() {
-        var s = createBlankSheet();
+        var modal = document.getElementById('newTagModal');
+        var input = document.getElementById('newTagNameInput');
+        if (!modal || !input) {
+          createAndOpenTag('');
+          return;
+        }
+        input.value = '';
+        input.placeholder = 'TAG-' + (state.sheets.length + 1);
+        modal.classList.add('open');
+        setTimeout(function () {
+          input.focus();
+        }, 60);
+      }
+
+      function closeNewTagModal() {
+        var modal = document.getElementById('newTagModal');
+        if (modal) modal.classList.remove('open');
+      }
+
+      function createAndOpenTag(customName) {
+        var name = (customName || '').trim() || ('TAG-' + (state.sheets.length + 1));
+        var s = createBlankSheet(name);
         state.sheets.push(s);
         state.activeId = s.id;
         saveState();
@@ -1770,6 +1815,13 @@
           var firstActive = document.querySelector('.v-input[data-v-idx="1"]');
           if (firstActive) firstActive.focus();
         }, 60);
+      }
+
+      function confirmCreateNewTag() {
+        var input = document.getElementById('newTagNameInput');
+        var name = input ? input.value : '';
+        closeNewTagModal();
+        createAndOpenTag(name);
       }
 
       function duplicateTag() {
@@ -2315,6 +2367,31 @@
             var cb = pendingConfirmCallback;
             closeConfirm();
             if (typeof cb === 'function') cb();
+          });
+        }
+
+        // New Tag Name Modal events
+        var newTagModal = document.getElementById('newTagModal');
+        var newTagInput = document.getElementById('newTagNameInput');
+        var btnNewTagClose = document.getElementById('btnNewTagClose');
+        var btnNewTagCancel = document.getElementById('btnNewTagCancel');
+        var btnNewTagCreate = document.getElementById('btnNewTagCreate');
+        if (btnNewTagClose) btnNewTagClose.addEventListener('click', closeNewTagModal);
+        if (btnNewTagCancel) btnNewTagCancel.addEventListener('click', closeNewTagModal);
+        if (btnNewTagCreate) btnNewTagCreate.addEventListener('click', confirmCreateNewTag);
+        if (newTagInput) {
+          newTagInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              confirmCreateNewTag();
+            } else if (e.key === 'Escape') {
+              closeNewTagModal();
+            }
+          });
+        }
+        if (newTagModal) {
+          newTagModal.addEventListener('click', function (e) {
+            if (e.target === newTagModal) closeNewTagModal();
           });
         }
       }
