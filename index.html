@@ -2012,6 +2012,16 @@
       // =========================================================================
       // 7. ACTIONS (New Tag Modal, Duplicate, Delete, Clear Volts, Excel, CSV)
       // =========================================================================
+      function focusZeroInput() {
+        setTimeout(function () {
+          var zeroInput = document.querySelector('.v-input[data-v-idx="0"]');
+          if (zeroInput) {
+            zeroInput.focus();
+            zeroInput.select();
+          }
+        }, 80);
+      }
+
       function openNewTagModal() {
         var modal = document.getElementById('newTagModal');
         var input = document.getElementById('newTagNameInput');
@@ -2038,10 +2048,7 @@
         switchMobilePane('paneReadings');
         renderAll();
         showToast(state.lang === 'ar' ? ('تم إنشاء ' + s.tag) : ('Created ' + s.tag));
-        setTimeout(function () {
-          var firstActive = document.querySelector('.v-input[data-v-idx="1"]');
-          if (firstActive) firstActive.focus();
-        }, 80);
+        focusZeroInput();
       }
 
       function duplicateTag() {
@@ -2097,6 +2104,7 @@
             saveState();
             renderAll();
             showToast(state.lang === 'ar' ? 'تم مسح خانات الفولت' : 'Voltages cleared');
+            focusZeroInput();
           }
         );
       }
@@ -2230,6 +2238,7 @@
             showToast(state.lang === 'ar'
               ? ('تم استيراد ' + extracted.length + ' تاج من ' + file.name)
               : ('Imported ' + extracted.length + ' tag(s) from ' + file.name));
+            focusZeroInput();
           } catch (err) {
             showToast(state.lang === 'ar' ? 'تعذر قراءة ملف الإكسل' : 'Failed to parse Excel file');
           }
