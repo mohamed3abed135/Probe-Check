@@ -10,8 +10,8 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon.png" />
   <link rel="apple-touch-icon" href="./icon.png" />
-  <!-- SheetJS for Excel (.xlsx / .xls / .csv) Import -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- SheetJS for Excel (.xlsx / .xls / .csv) Import (deferred so it never blocks app startup) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     /* =========================================================================
        DESIGN TOKENS (Dark Default + Light Theme)
@@ -235,6 +235,7 @@
       border-color: rgba(244, 63, 94, 0.35);
       color: var(--fail-fg);
     }
+    .btn-danger:hover { border-color: var(--fail-fg); }
     .btn-icon {
       padding: 8px;
       min-width: 36px;
@@ -479,6 +480,28 @@
       font-size: 11px;
       color: var(--text-muted);
     }
+    .tag-item-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .tag-del-btn {
+      background: var(--fail-bg);
+      color: var(--fail-fg);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      border-radius: 8px;
+      width: 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 13px;
+      transition: transform 0.1s, border-color 0.15s;
+    }
+    .tag-del-btn:hover { border-color: var(--fail-fg); }
+    .tag-del-btn:active { transform: scale(0.92); }
 
     .empty-state {
       text-align: center;
@@ -823,6 +846,7 @@
           <button class="btn btn-primary btn-sm" id="btnTopNew">+ <span class="desktop-only" data-i18n="newTag">New Tag</span></button>
           <button class="btn btn-success btn-sm" id="btnTopExcel">📗 <span class="desktop-only" data-i18n="importExcel">Import Excel</span></button>
           <button class="btn btn-sm" id="btnTopCert" style="display:none;">📜 <span data-i18n="certBtn">Validity Cert</span></button>
+          <button class="btn btn-danger btn-icon btn-sm" id="btnTopDelete" style="display:none;" title="Delete Tag">🗑️</button>
           <button class="btn btn-sm desktop-only" id="btnTopCsv" style="display:none;">CSV</button>
           <button class="btn btn-icon btn-sm" id="btnTheme" title="Theme">☀️</button>
           <button class="btn btn-sm" id="btnLang">عربي</button>
@@ -940,7 +964,7 @@
                 <div class="card-title" data-i18n="metaTitle">Equipment & Probe Details</div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
                   <button class="btn btn-sm" id="btnDuplicateTag" data-i18n="duplicate">Duplicate Tag</button>
-                  <button class="btn btn-danger btn-sm" id="btnDeleteTag" data-i18n="delete">Delete Tag</button>
+                  <button class="btn btn-danger btn-sm" id="btnDeleteTag">🗑️ <span data-i18n="delete">Delete Tag</span></button>
                 </div>
               </div>
               <div class="meta-grid" id="metaFormGrid"></div>
@@ -1278,7 +1302,7 @@
       // 3. CALIBRATION CALCULATIONS
       //    - 0.00 & 0.25 mm neglected (IGN) from Pass/Fail
       //    - If 0.25 mm is entered: 0.25 mm is REF -> 0.50 to 2.25 mm evaluated
-      //    - If 0.25 mm is blank: 0.50 mm is REF (no duplicate!) -> 0.75 to 2.25 mm evaluated
+      //    - If 0.25 mm is blank: 0.50 mm is REF -> 0.75 to 2.25 mm evaluated
       // =========================================================================
       function parseNumOrNull(val) {
         if (val === '' || val === null || val === undefined) return null;
@@ -1301,7 +1325,6 @@
           if (i >= 2 && v !== null) filledActive++;
         }
 
-        // Determine reference index: 1 (0.25mm) if present, else 2 (0.50mm)
         var refIdx = vals[1] !== null ? 1 : 2;
         var rows = [];
         var linSum = 0;
@@ -1311,7 +1334,7 @@
 
         for (var idx = 0; idx < DISPLACEMENTS.length; idx++) {
           var d = DISPLACEMENTS[idx];
-          var neglected = idx < 2; // 0.00 and 0.25 mm always neglected from Pass/Fail
+          var neglected = idx < 2;
           var isRef = (idx === refIdx && vals[idx] !== null);
           var inLinear = !neglected && d >= LIN_MIN - 1e-6 && d <= LIN_MAX + 1e-6;
           var curV = vals[idx];
@@ -1546,11 +1569,14 @@
           var activeCls = s.id === state.activeId ? ' active' : '';
           html += '' +
             '<div class="tag-item' + activeCls + '" data-select-tag="' + escapeHtml(s.id) + '">' +
-              '<div style="min-width:0;">' +
+              '<div style="min-width:0; flex:1;">' +
                 '<div class="tag-item-name">' + escapeHtml(s.tag || 'UNTITLED') + '</div>' +
                 '<div class="tag-item-sub">' + escapeHtml(s.channel ? ('CH ' + s.channel + ' • ') : '') + escapeHtml(s.date || '') + '</div>' +
               '</div>' +
-              '<span class="badge ' + badgeCls + '">' + c.status + '</span>' +
+              '<div class="tag-item-right">' +
+                '<span class="badge ' + badgeCls + '">' + c.status + '</span>' +
+                '<button type="button" class="tag-del-btn" data-delete-tag="' + escapeHtml(s.id) + '" title="Delete Tag">🗑️</button>' +
+              '</div>' +
             '</div>';
         }
 
@@ -1568,7 +1594,6 @@
         topBadge.className = 'badge ' + badgeCls;
         topBadge.textContent = calc.status;
 
-        // Wide Probe Status Banner directly above Measurements
         var banner = document.getElementById('probeStatusBanner');
         var bannerTitle = document.getElementById('probeBannerTitle');
         var bannerSub = document.getElementById('probeBannerSub');
@@ -1701,6 +1726,7 @@
         var emptyEl = document.getElementById('emptyStateView');
         var workEl = document.getElementById('activeWorkspace');
         var btnCert = document.getElementById('btnTopCert');
+        var btnDelTop = document.getElementById('btnTopDelete');
         var btnCsv = document.getElementById('btnTopCsv');
         var topBadge = document.getElementById('topStatusBadge');
 
@@ -1708,6 +1734,7 @@
           emptyEl.style.display = 'block';
           workEl.style.display = 'none';
           btnCert.style.display = 'none';
+          btnDelTop.style.display = 'none';
           btnCsv.style.display = 'none';
           topBadge.style.display = 'none';
           document.getElementById('topTagName').textContent = 'PROXIMITOR®';
@@ -1718,6 +1745,7 @@
         emptyEl.style.display = 'none';
         workEl.style.display = 'block';
         btnCert.style.display = 'inline-flex';
+        btnDelTop.style.display = 'inline-flex';
         btnCsv.style.display = '';
 
         var calc = computeCalibration(s);
@@ -1728,7 +1756,7 @@
       }
 
       // =========================================================================
-      // 6. ACTIONS (New Tag, Duplicate, Delete, Clear Volts, Excel Import, CSV)
+      // 6. ACTIONS
       // =========================================================================
       function addNewTag() {
         var s = createBlankSheet();
@@ -1757,20 +1785,34 @@
         showToast(state.lang === 'ar' ? ('تم النسخ: ' + copy.tag) : ('Duplicated as ' + copy.tag));
       }
 
-      function requestDeleteTag() {
-        var s = getActiveSheet();
-        if (!s) return;
+      function requestDeleteTagById(tagId) {
+        var target = null;
+        for (var i = 0; i < state.sheets.length; i++) {
+          if (state.sheets[i].id === tagId) {
+            target = state.sheets[i];
+            break;
+          }
+        }
+        if (!target) return;
         openConfirm(
           state.lang === 'ar' ? 'حذف التاج' : 'Delete Tag',
-          state.lang === 'ar' ? ('هل أنت متأكد من حذف "' + s.tag + '"؟') : ('Are you sure you want to delete "' + s.tag + '"?'),
+          state.lang === 'ar' ? ('هل أنت متأكد من حذف "' + (target.tag || 'UNTITLED') + '"؟') : ('Are you sure you want to delete "' + (target.tag || 'UNTITLED') + '"?'),
           function () {
-            state.sheets = state.sheets.filter(function (item) { return item.id !== s.id; });
-            state.activeId = state.sheets.length ? state.sheets[0].id : null;
+            state.sheets = state.sheets.filter(function (item) { return item.id !== target.id; });
+            if (state.activeId === target.id) {
+              state.activeId = state.sheets.length ? state.sheets[0].id : null;
+            }
             saveState();
             renderAll();
             showToast(state.lang === 'ar' ? 'تم حذف التاج' : 'Tag deleted');
           }
         );
+      }
+
+      function requestDeleteTag() {
+        var s = getActiveSheet();
+        if (!s) return;
+        requestDeleteTagById(s.id);
       }
 
       function requestClearVolts() {
@@ -1788,7 +1830,7 @@
         );
       }
 
-      // --- EXCEL IMPORT (Tag Name = Excel File Name) ---
+      // --- EXCEL IMPORT ---
       function parseExcelDate(val) {
         if (!val) return new Date().toISOString().split('T')[0];
         if (typeof val === 'number' && val > 20000) {
@@ -1883,7 +1925,7 @@
       function handleExcelFile(file) {
         if (!file) return;
         if (typeof XLSX === 'undefined') {
-          showToast(state.lang === 'ar' ? 'مكتبة الإكسل غير محمّلة (تحتاج إنترنت أول مرة)' : 'Excel library not loaded');
+          showToast(state.lang === 'ar' ? 'مكتبة الإكسل غير محمّلة (تحتاج إنترنت أول مرة)' : 'Excel library not loaded (requires internet once)');
           return;
         }
         var baseFileName = file.name.replace(/\.[^/.]+$/, '').trim() || 'IMPORTED-TAG';
@@ -2176,6 +2218,7 @@
         document.getElementById('btnClearVolts').addEventListener('click', requestClearVolts);
         document.getElementById('btnDuplicateTag').addEventListener('click', duplicateTag);
         document.getElementById('btnDeleteTag').addEventListener('click', requestDeleteTag);
+        document.getElementById('btnTopDelete').addEventListener('click', requestDeleteTag);
 
         document.getElementById('btnTheme').addEventListener('click', function () {
           state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -2194,7 +2237,14 @@
           renderTagLists();
         });
 
+        // Tag Selection & Quick Delete (Delegated)
         function onTagClick(e) {
+          var delBtn = e.target.closest('[data-delete-tag]');
+          if (delBtn) {
+            e.stopPropagation();
+            requestDeleteTagById(delBtn.getAttribute('data-delete-tag'));
+            return;
+          }
           var item = e.target.closest('[data-select-tag]');
           if (!item) return;
           state.activeId = item.getAttribute('data-select-tag');
@@ -2343,7 +2393,7 @@
         });
 
         var pSw = ('serviceWorker' in navigator)
-          ? navigator.serviceWorker.getRegistration('./')
+          ? navigator.serviceWorker.getRegistration()
               .then(function (reg) {
                 var active = !!(reg && (reg.active || reg.installing || reg.waiting));
                 checks.push({
@@ -2383,7 +2433,7 @@
         showToast(state.lang === 'ar' ? 'تم تثبيت التطبيق بنجاح!' : 'App installed successfully!');
       });
 
-      window.addEventListener('DOMContentLoaded', function () {
+      function initApp() {
         loadState();
         bindEvents();
         renderAll();
@@ -2420,9 +2470,17 @@
         }
 
         if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js').then(function (reg) {
+            if (reg && reg.update) reg.update();
+          }).catch(function () {});
         }
-      });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initApp);
+      } else {
+        initApp();
+      }
     })();
   </script>
 </body>
