@@ -740,7 +740,7 @@
     @media print {
       @page { size: A4 portrait; margin: 8mm; }
       body { background: #fff !important; color: #000 !important; }
-      .app-shell, .bottom-nav, .toast, #confirmModal, .no-print { display: none !important; }
+      .app-shell, .bottom-nav, .toast, #confirmModal, #installHelpModal, .no-print { display: none !important; }
       #certModal {
         position: static !important;
         display: block !important;
@@ -770,7 +770,7 @@
 </head>
 <body>
 
-  <!-- Hidden File Inputs -->
+  <!-- Hidden Excel File Input -->
   <input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv" style="display:none;" />
 
   <div class="app-shell">
@@ -1091,8 +1091,6 @@
           installApp: 'تثبيت التطبيق',
           newTag: 'تاج جديد',
           importExcel: 'استيراد إكسل',
-          exportJson: 'نسخ JSON',
-          importJson: 'استيراد JSON',
           certBtn: 'شهادة الصلاحية',
           emptyTitle: 'لا توجد تاجات معايرة حالياً',
           emptyDesc: 'ابدأ بإنشاء تاج جديد لإدخال القراءات، أو استورد ملف إكسل مباشرة.',
@@ -1109,7 +1107,7 @@
           metaTitle: 'بيانات المعدة والمجس',
           duplicate: 'نسخ التاج',
           delete: 'حذف التاج',
-          tagsTitle: 'إدارة التاجات والنسخ الاحتياطي',
+          tagsTitle: 'إدارة التاجات',
           navReadings: 'القراءات',
           navCharts: 'المنحنيات',
           navMeta: 'البيانات',
@@ -1132,8 +1130,6 @@
           installApp: 'Install App',
           newTag: 'New Tag',
           importExcel: 'Import Excel',
-          exportJson: 'Export JSON',
-          importJson: 'Import JSON',
           certBtn: 'Validity Cert',
           emptyTitle: 'No Calibration Tags Yet',
           emptyDesc: 'Start by creating a new tag to enter readings, or import an Excel file directly.',
@@ -1150,7 +1146,7 @@
           metaTitle: 'Equipment & Probe Details',
           duplicate: 'Duplicate Tag',
           delete: 'Delete Tag',
-          tagsTitle: 'Tags & Backup Management',
+          tagsTitle: 'Tags Management',
           navReadings: 'Readings',
           navCharts: 'Charts',
           navMeta: 'Details',
@@ -1732,7 +1728,7 @@
       }
 
       // =========================================================================
-      // 6. ACTIONS
+      // 6. ACTIONS (New Tag, Duplicate, Delete, Clear Volts, Excel Import, CSV)
       // =========================================================================
       function addNewTag() {
         var s = createBlankSheet();
@@ -1792,7 +1788,7 @@
         );
       }
 
-      // --- EXCEL IMPORT ---
+      // --- EXCEL IMPORT (Tag Name = Excel File Name) ---
       function parseExcelDate(val) {
         if (!val) return new Date().toISOString().split('T')[0];
         if (typeof val === 'number' && val > 20000) {
@@ -1959,10 +1955,475 @@
       }
 
       function downloadFile(content, filename, mime) {
-// ... existing code ... -->
+        var blob = new Blob([content], { type: mime });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      // =========================================================================
+      // 7. VALIDITY CERTIFICATE (With Embedded Graphs)
+      // =========================================================================
+      function addMonthsToDate(dateStr, months) {
+        var d = dateStr ? new Date(dateStr) : new Date();
+        if (isNaN(d.getTime())) d = new Date();
+        d.setMonth(d.getMonth() + months);
+        return d.toISOString().split('T')[0];
+      }
+
+      function openCertificateModal() {
+        var s = getActiveSheet();
+        if (!s) return;
+        var cleanTag = (s.tag || 'TAG').replace(/[^a-zA-Z0-9-_]/g, '');
+        var yr = (s.date || new Date().toISOString().split('T')[0]).slice(0, 4);
+        document.getElementById('certNoInput').value = 'CERT-' + cleanTag + '-' + yr;
+        document.getElementById('certPeriodSelect').value = '12';
+        document.getElementById('certValidUntilInput').value = addMonthsToDate(s.date, 12);
+        renderCertificatePreview();
+        document.getElementById('certModal').classList.add('open');
+      }
+
+      function renderCertificatePreview() {
+        var s = getActiveSheet();
+        if (!s) return;
+        var calc = computeCalibration(s);
+        var certNo = document.getElementById('certNoInput').value || '-';
+        var validUntil = document.getElementById('certValidUntilInput').value || '-';
+        var refDev = document.getElementById('certRefDevInput').value || '-';
+        var calBy = document.getElementById('certCalByInput').value || '________________';
+        var appBy = document.getElementById('certAppByInput').value || '________________';
+
+        var stampCls = calc.status === 'PASS' ? 'pass' : (calc.status === 'FAIL' ? 'fail' : 'pending');
+        var stampTxt = calc.status === 'PASS' ? 'VALID / PASS' : (calc.status === 'FAIL' ? 'REJECTED / FAIL' : 'INCOMPLETE / PENDING');
+        var stmt = calc.status === 'PASS'
+          ? 'This is to certify that the above Proximity Probe System has been calibrated within the linear range (0.50 – 2.25 mm) and meets the ±5.0% Incremental Scale Factor tolerance.'
+          : (calc.status === 'FAIL'
+            ? 'NOTICE: One or more measurements within the linear range (0.50 – 2.25 mm) exceed the ±5.0% Incremental Scale Factor tolerance. Probe system requires inspection or replacement.'
+            : 'Calibration measurements are incomplete. Complete readings in the 0.50 – 2.25 mm range to issue a final pass/fail determination.');
+
+        var rowsHtml = '';
+        for (var i = 0; i < calc.rows.length; i++) {
+          var r = calc.rows[i];
+          var vTxt = r.v !== null ? r.v.toFixed(3) : '—';
+          var stpTxt = r.isRef ? 'REF' : (r.neglected ? 'n/a' : (r.stepSF !== null ? r.stepSF.toFixed(2) : '—'));
+          var isfTxt = r.isRef ? 'REF' : (r.neglected ? 'n/a' : (r.cumSF !== null ? r.cumSF.toFixed(2) : '—'));
+          var errTxt = r.isRef ? 'REF' : (r.neglected ? 'n/a' : (r.errPct !== null ? ((r.errPct >= 0 ? '+' : '') + r.errPct.toFixed(2) + '%') : '—'));
+          var resTxt = r.isRef ? 'REF' : (r.neglected ? 'IGN' : (r.errPct !== null ? (r.inLinear ? (r.pass ? 'PASS' : 'FAIL') : 'OUT') : '—'));
+          var resColor = r.isRef ? '#0284c7' : (r.neglected ? '#94a3b8' : (r.errPct !== null && r.inLinear ? (r.pass ? '#15803d' : '#be123c') : '#64748b'));
+          var certRowCls = r.neglected ? 'neglected-row' : (r.inLinear ? 'lin-row' : '');
+
+          rowsHtml += '' +
+            '<tr class="' + certRowCls + '">' +
+              '<td>' + r.d.toFixed(2) + '</td>' +
+              '<td><strong>' + vTxt + '</strong></td>' +
+              '<td>' + stpTxt + '</td>' +
+              '<td>' + isfTxt + '</td>' +
+              '<td style="color:' + resColor + '; font-weight:700;">' + errTxt + '</td>' +
+              '<td style="color:' + resColor + '; font-weight:800;">' + resTxt + '</td>' +
+            '</tr>';
+        }
+
+        var chart1Svg = buildCalChartSVG(calc, true);
+        var chart2Svg = buildErrChartSVG(calc, true);
+
+        var html = '' +
+          '<div class="cert-header">' +
+            '<div>' +
+              '<div style="font-size:17px; font-weight:900; letter-spacing:0.3px;">PROXIMITOR® CALIBRATION & VALIDITY CERTIFICATE</div>' +
+              '<div style="font-size:11px; color:#475569;">Bently Nevada • 3300 Series Proximity Probe Verification</div>' +
+            '</div>' +
+            '<div style="text-align:right;">' +
+              '<span class="cert-stamp ' + stampCls + '">' + stampTxt + '</span>' +
+              '<div style="font-size:10.5px; margin-top:4px; font-family:monospace;"><strong>Cert #:</strong> ' + escapeHtml(certNo) + '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="cert-section-title">1. Certificate & Equipment Identification</div>' +
+          '<div class="cert-info-grid">' +
+            '<div class="cert-info-item"><span>Tag #: </span><strong>' + escapeHtml(s.tag || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Channel: </span><strong>' + escapeHtml(s.channel || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Customer / Plant: </span><strong>' + escapeHtml((s.customer || '-') + ' / ' + (s.plant || '-')) + '</strong></div>' +
+            '<div class="cert-info-item"><span>Cal. Date: </span><strong>' + escapeHtml(s.date || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Valid Until: </span><strong>' + escapeHtml(validUntil) + '</strong></div>' +
+            '<div class="cert-info-item"><span>Ref. Calibrator: </span><strong>' + escapeHtml(refDev) + '</strong></div>' +
+            '<div class="cert-info-item"><span>Probe P/N: </span><strong>' + escapeHtml(s.probePN || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Ext. Cable P/N: </span><strong>' + escapeHtml(s.cablePN || '-') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Proximitor P/N: </span><strong>' + escapeHtml(s.proxPN || '-') + '</strong></div>' +
+          '</div>' +
+
+          '<div class="cert-section-title">2. Summary & Acceptance Criteria (±5.0% Linear Range: 0.50 – 2.25 mm)</div>' +
+          '<div class="cert-info-grid">' +
+            '<div class="cert-info-item"><span>Nominal SF: </span><strong>' + calc.nom.toFixed(2) + ' V/mm</strong></div>' +
+            '<div class="cert-info-item"><span>Avg. Measured SF: </span><strong>' + (calc.avgSF !== null ? calc.avgSF.toFixed(2) + ' V/mm' : '—') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Max Linear Error: </span><strong>' + (calc.maxErr !== null ? ((calc.maxErr >= 0 ? '+' : '') + calc.maxErr.toFixed(2) + '%') : '—') + '</strong></div>' +
+            '<div class="cert-info-item"><span>Cold Gap: </span><strong>' + calc.coldGapMm.toFixed(3) + ' mm @ -' + calc.coldV + 'V</strong></div>' +
+            '<div class="cert-info-item"><span>Unit / Pos: </span><strong>' + escapeHtml((s.unit || '-') + ' / ' + (s.monitorPos || '-')) + '</strong></div>' +
+            '<div class="cert-info-item"><span>Status: </span><strong>' + calc.status + '</strong></div>' +
+          '</div>' +
+
+          '<div class="cert-section-title">3. Calibration Measurements (0.00 & 0.25 mm Neglected)</div>' +
+          '<table class="cert-table">' +
+            '<thead><tr><th>Disp. (mm)</th><th>GAP (-V)</th><th>Step SF (V/mm)</th><th>Cum. ISF (V/mm)</th><th>SF Error (%)</th><th>Result</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>' +
+
+          '<div class="cert-section-title">4. Calibration & Linearity Curves</div>' +
+          '<div class="cert-charts-grid">' +
+            '<div class="cert-chart-card"><div class="cert-chart-title">Calibration Curve: GAP (-V) vs Displacement (mm)</div>' + chart1Svg + '</div>' +
+            '<div class="cert-chart-card"><div class="cert-chart-title">Scale Factor Error (%) — ±5% Tolerance</div>' + chart2Svg + '</div>' +
+          '</div>' +
+
+          '<div style="margin-top:10px; padding:8px 10px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; font-size:10.5px; color:#334155;">' +
+            '<strong>Validity Statement:</strong> ' + stmt +
+          '</div>' +
+
+          '<div class="cert-sigs">' +
+            '<div><div style="color:#64748b;">Calibrated By:</div><div style="margin-top:14px; font-weight:700;">' + escapeHtml(calBy) + '</div></div>' +
+            '<div><div style="color:#64748b;">Approved By:</div><div style="margin-top:14px; font-weight:700;">' + escapeHtml(appBy) + '</div></div>' +
+            '<div><div style="color:#64748b;">Issue Date:</div><div style="margin-top:14px; font-weight:700; font-family:monospace;">' + new Date().toISOString().split('T')[0] + '</div></div>' +
+          '</div>';
+
+        document.getElementById('certPaperPreview').innerHTML = html;
+      }
+
+      // =========================================================================
+      // 8. UI HELPERS
+      // =========================================================================
+      function switchMobilePane(paneId) {
+        state.activePane = paneId;
+        var panes = document.querySelectorAll('.mobile-pane');
+        for (var i = 0; i < panes.length; i++) {
+          panes[i].classList.toggle('active', panes[i].id === paneId);
+        }
+        var navBtns = document.querySelectorAll('.nav-btn');
+        for (var j = 0; j < navBtns.length; j++) {
+          navBtns[j].classList.toggle('active', navBtns[j].getAttribute('data-pane') === paneId);
+        }
+      }
+
+      function openConfirm(title, msg, onOk) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMsg').textContent = msg;
+        pendingConfirmCallback = onOk;
+        document.getElementById('confirmModal').classList.add('open');
+      }
+
+      function closeConfirm() {
+        document.getElementById('confirmModal').classList.remove('open');
+        pendingConfirmCallback = null;
+      }
+
+      function showToast(msg) {
+        var el = document.getElementById('toastEl');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+      }
+
+      // =========================================================================
+      // 9. EVENT BINDING
+      // =========================================================================
+      function bindEvents() {
+        ['btnSidebarNew', 'btnTopNew', 'btnEmptyNew', 'btnMobNew'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.addEventListener('click', addNewTag);
+        });
+
+        var excelIn = document.getElementById('excelFileInput');
+        ['btnSidebarExcel', 'btnTopExcel', 'btnEmptyExcel', 'btnMobExcel'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) {
+            el.addEventListener('click', function () {
+              excelIn.value = '';
+              excelIn.click();
+            });
+          }
+        });
         excelIn.addEventListener('change', function (e) {
           if (e.target.files && e.target.files[0]) handleExcelFile(e.target.files[0]);
         });
 
         document.getElementById('btnTopCsv').addEventListener('click', exportCSV);
-// ... existing code ... -->
+        document.getElementById('btnMobCsv').addEventListener('click', exportCSV);
+
+        document.getElementById('btnTopCert').addEventListener('click', openCertificateModal);
+        document.getElementById('btnMobCert').addEventListener('click', openCertificateModal);
+        document.getElementById('btnCloseCert').addEventListener('click', function () {
+          document.getElementById('certModal').classList.remove('open');
+        });
+        document.getElementById('btnPrintCert').addEventListener('click', function () {
+          renderCertificatePreview();
+          window.print();
+        });
+        document.getElementById('certPeriodSelect').addEventListener('change', function () {
+          var val = this.value;
+          var s = getActiveSheet();
+          if (val !== 'custom' && s) {
+            document.getElementById('certValidUntilInput').value = addMonthsToDate(s.date, parseInt(val, 10));
+          }
+          renderCertificatePreview();
+        });
+        ['certNoInput', 'certValidUntilInput', 'certRefDevInput', 'certCalByInput', 'certAppByInput'].forEach(function (id) {
+          document.getElementById(id).addEventListener('input', renderCertificatePreview);
+        });
+
+        document.getElementById('btnClearVolts').addEventListener('click', requestClearVolts);
+        document.getElementById('btnDuplicateTag').addEventListener('click', duplicateTag);
+        document.getElementById('btnDeleteTag').addEventListener('click', requestDeleteTag);
+
+        document.getElementById('btnTheme').addEventListener('click', function () {
+          state.theme = state.theme === 'dark' ? 'light' : 'dark';
+          document.body.classList.toggle('light', state.theme === 'light');
+          safeSetStorage('proximitor_theme', state.theme);
+          applyI18n();
+        });
+        document.getElementById('btnLang').addEventListener('click', function () {
+          state.lang = state.lang === 'ar' ? 'en' : 'ar';
+          safeSetStorage('proximitor_lang', state.lang);
+          renderAll();
+        });
+
+        document.getElementById('sidebarSearch').addEventListener('input', function (e) {
+          state.searchQuery = e.target.value;
+          renderTagLists();
+        });
+
+        function onTagClick(e) {
+          var item = e.target.closest('[data-select-tag]');
+          if (!item) return;
+          state.activeId = item.getAttribute('data-select-tag');
+          switchMobilePane('paneReadings');
+          renderAll();
+        }
+        document.getElementById('sidebarTagList').addEventListener('click', onTagClick);
+        document.getElementById('mobileTagList').addEventListener('click', onTagClick);
+
+        document.getElementById('mobileBottomNav').addEventListener('click', function (e) {
+          var btn = e.target.closest('.nav-btn');
+          if (!btn) return;
+          switchMobilePane(btn.getAttribute('data-pane'));
+        });
+
+        var tbody = document.getElementById('readingsTbody');
+        tbody.addEventListener('input', function (e) {
+          if (!e.target.classList.contains('v-input')) return;
+          var s = getActiveSheet();
+          if (!s) return;
+          var idx = parseInt(e.target.getAttribute('data-v-idx'), 10);
+          s.voltages[idx] = e.target.value;
+          saveState();
+          var calc = computeCalibration(s);
+          updateTableCalculatedCells(calc);
+          renderKPIs(s, calc);
+          renderCharts(calc);
+          renderTagLists();
+        });
+
+        tbody.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && e.target.classList.contains('v-input')) {
+            e.preventDefault();
+            var idx = parseInt(e.target.getAttribute('data-v-idx'), 10);
+            var next = tbody.querySelector('.v-input[data-v-idx="' + (idx + 1) + '"]');
+            if (next) {
+              next.focus();
+              next.select();
+            } else {
+              e.target.blur();
+            }
+          }
+        });
+
+        document.getElementById('metaFormGrid').addEventListener('input', function (e) {
+          var key = e.target.getAttribute('data-meta-key');
+          if (!key) return;
+          var s = getActiveSheet();
+          if (!s) return;
+          s[key] = e.target.value;
+          saveState();
+          var calc = computeCalibration(s);
+          renderKPIs(s, calc);
+          if (key === 'nominalSensitivity' || key === 'coldGapVolts') {
+            updateTableCalculatedCells(calc);
+            renderCharts(calc);
+          }
+          if (key === 'tag' || key === 'channel' || key === 'date' || key === 'nominalSensitivity') {
+            renderTagLists();
+          }
+        });
+
+        var btnCancel = document.getElementById('btnConfirmCancel');
+        var btnOk = document.getElementById('btnConfirmOk');
+        if (btnCancel) btnCancel.addEventListener('click', closeConfirm);
+        if (btnOk) {
+          btnOk.addEventListener('click', function () {
+            var cb = pendingConfirmCallback;
+            closeConfirm();
+            if (typeof cb === 'function') cb();
+          });
+        }
+      }
+
+      // =========================================================================
+      // 10. INIT & SERVICE WORKER REGISTRATION + PWA INSTALL PROMPT
+      // =========================================================================
+      var deferredInstallPrompt = null;
+      var appIsInstalled = false;
+
+      function isRunningStandalone() {
+        return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true ||
+          document.referrer.indexOf('android-app://') === 0;
+      }
+
+      function updateInstallBtnVisibility() {
+        var installBtn = document.getElementById('btnInstallPwa');
+        if (!installBtn) return;
+        if (isRunningStandalone() || appIsInstalled) {
+          installBtn.style.display = 'none';
+        } else {
+          installBtn.style.display = 'inline-flex';
+        }
+      }
+
+      function openInstallDiagnostics() {
+        var modal = document.getElementById('installHelpModal');
+        var list = document.getElementById('installDiagList');
+        var guide = document.getElementById('installManualGuide');
+        var isAr = state.lang === 'ar';
+
+        list.innerHTML = '<div style="color:var(--text-muted);">' + (isAr ? 'جاري فحص ملفات التثبيت...' : 'Checking PWA requirements...') + '</div>';
+        guide.innerHTML = isAr
+          ? '<strong>للتثبيت اليدوي:</strong><br>• <b>أندرويد (Chrome):</b> اضغط القائمة (⋮) ← <b>Add to Home screen / Install app</b>.<br>• <b>آيفون (Safari):</b> اضغط زر المشاركة (⬆️) ← <b>Add to Home Screen</b>.<br>• إذا ظهرت أي علامة ❌ بالأعلى، تأكد من رفع الملف المفقود بنفس الاسم على GitHub ثم اعمل Refresh.'
+          : '<strong>Manual Install:</strong><br>• <b>Android (Chrome):</b> Tap menu (⋮) → <b>Install app / Add to Home screen</b>.<br>• <b>iOS (Safari):</b> Tap Share (⬆️) → <b>Add to Home Screen</b>.<br>• If any ❌ appears above, verify that file on GitHub Pages and refresh.';
+
+        modal.classList.add('open');
+
+        var checks = [];
+        var isHttps = location.protocol === 'https:' || location.hostname === 'localhost';
+        checks.push({
+          ok: isHttps,
+          label: 'HTTPS',
+          detail: isHttps ? location.origin : 'Requires HTTPS (GitHub Pages)'
+        });
+
+        var pManifest = fetch('./manifest.json', { cache: 'no-store' })
+          .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          })
+          .then(function (j) {
+            checks.push({ ok: true, label: 'manifest.json', detail: j.short_name || j.name || 'OK' });
+          })
+          .catch(function (err) {
+            checks.push({ ok: false, label: 'manifest.json', detail: err.message });
+          });
+
+        var pIcon = new Promise(function (resolve) {
+          var img = new Image();
+          img.onload = function () {
+            var sq = img.naturalWidth === img.naturalHeight && img.naturalWidth >= 144;
+            checks.push({
+              ok: sq,
+              label: 'icon.png',
+              detail: img.naturalWidth + 'x' + img.naturalHeight + (sq ? ' px' : ' (Must be square >= 144px)')
+            });
+            resolve();
+          };
+          img.onerror = function () {
+            checks.push({ ok: false, label: 'icon.png', detail: 'Not found (404)' });
+            resolve();
+          };
+          img.src = './icon.png?t=' + Date.now();
+        });
+
+        var pSw = ('serviceWorker' in navigator)
+          ? navigator.serviceWorker.getRegistration('./')
+              .then(function (reg) {
+                var active = !!(reg && (reg.active || reg.installing || reg.waiting));
+                checks.push({
+                  ok: active,
+                  label: 'Service Worker (sw.js)',
+                  detail: active ? 'Registered & Active' : 'Not registered yet'
+                });
+              })
+              .catch(function (err) {
+                checks.push({ ok: false, label: 'Service Worker (sw.js)', detail: err.message });
+              })
+          : Promise.resolve(checks.push({ ok: false, label: 'Service Worker', detail: 'Not supported' }));
+
+        Promise.all([pManifest, pIcon, pSw]).then(function () {
+          var html = '';
+          for (var i = 0; i < checks.length; i++) {
+            var c = checks[i];
+            html += '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; border-radius:8px; background:var(--surface-3); border:1px solid var(--border);">' +
+              '<span>' + (c.ok ? '✅' : '❌') + ' <strong>' + escapeHtml(c.label) + '</strong></span>' +
+              '<span class="mono" style="font-size:11px; color:' + (c.ok ? 'var(--pass-fg)' : 'var(--fail-fg)') + ';">' + escapeHtml(c.detail) + '</span>' +
+            '</div>';
+          }
+          list.innerHTML = html;
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        updateInstallBtnVisibility();
+      });
+
+      window.addEventListener('appinstalled', function () {
+        appIsInstalled = true;
+        deferredInstallPrompt = null;
+        updateInstallBtnVisibility();
+        showToast(state.lang === 'ar' ? 'تم تثبيت التطبيق بنجاح!' : 'App installed successfully!');
+      });
+
+      window.addEventListener('DOMContentLoaded', function () {
+        loadState();
+        bindEvents();
+        renderAll();
+        updateInstallBtnVisibility();
+
+        if (window.matchMedia) {
+          var mq = window.matchMedia('(display-mode: standalone)');
+          if (mq.addEventListener) mq.addEventListener('change', updateInstallBtnVisibility);
+        }
+
+        var installBtn = document.getElementById('btnInstallPwa');
+        if (installBtn) {
+          installBtn.addEventListener('click', function () {
+            if (deferredInstallPrompt) {
+              deferredInstallPrompt.prompt();
+              deferredInstallPrompt.userChoice.then(function (choice) {
+                if (choice && choice.outcome === 'accepted') {
+                  appIsInstalled = true;
+                }
+                deferredInstallPrompt = null;
+                updateInstallBtnVisibility();
+              });
+            } else {
+              openInstallDiagnostics();
+            }
+          });
+        }
+
+        var closeHelp = document.getElementById('btnCloseInstallHelp');
+        if (closeHelp) {
+          closeHelp.addEventListener('click', function () {
+            document.getElementById('installHelpModal').classList.remove('open');
+          });
+        }
+
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
