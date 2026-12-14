@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./icon.png" />
   <link rel="apple-touch-icon" href="./icon.png" />
-  <!-- SheetJS for Excel (.xlsx / .xls / .csv) Import (deferred so it never blocks app startup) -->
+  <!-- SheetJS for Excel (.xlsx / .xls / .csv) Import (deferred so startup is never blocked offline) -->
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     /* =========================================================================
@@ -40,6 +40,11 @@
       --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
       --font-sans: 'Segoe UI', 'Cairo', system-ui, -apple-system, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --app-dir: ltr;
+    }
+
+    html[dir="rtl"] {
+      --app-dir: rtl;
     }
 
     body.light {
@@ -107,13 +112,26 @@
       gap: 10px;
     }
 
+    /* App Brand Icon matching external icon.png */
     .brand-icon {
-      width: 38px; height: 38px;
+      width: 40px; height: 40px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      background: #ffffff;
+      border: 1.5px solid var(--border-strong);
       display: flex; align-items: center; justify-content: center;
-      color: #fff; flex-shrink: 0;
-      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
+      flex-shrink: 0;
+      overflow: hidden;
+      padding: 2px;
+      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);
+    }
+
+    .brand-icon img,
+    .brand-icon svg {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      border-radius: 8px;
     }
 
     .sidebar-search {
@@ -193,6 +211,34 @@
       max-width: 1320px;
       width: 100%;
       margin: 0 auto;
+    }
+
+    /* =========================================================================
+       INTERACTIVE SWIPE CAROUSEL (Mobile < 900px)
+       ========================================================================= */
+    .swipe-viewport {
+      width: 100%;
+      overflow: hidden;
+      touch-action: pan-y;
+      direction: ltr; /* Keep horizontal track coordinates consistent */
+    }
+
+    .swipe-track {
+      display: flex;
+      flex-direction: row;
+      align-items: flex-start;
+      width: 100%;
+      will-change: transform;
+      transform: translate3d(0%, 0, 0);
+      transition: transform 340ms cubic-bezier(0.22, 0.85, 0.32, 1);
+    }
+
+    .mobile-pane {
+      flex: 0 0 100%;
+      width: 100%;
+      min-width: 100%;
+      padding-inline: 2px;
+      direction: var(--app-dir);
     }
 
     /* =========================================================================
@@ -513,14 +559,20 @@
       border-radius: 18px;
     }
     .empty-icon {
-      width: 64px; height: 64px;
+      width: 72px; height: 72px;
       border-radius: 18px;
-      background: var(--accent-bg);
-      color: var(--accent);
+      background: #ffffff;
+      border: 1.5px solid var(--border-strong);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       margin-bottom: 14px;
+      padding: 6px;
+      overflow: hidden;
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.2);
+    }
+    .empty-icon img, .empty-icon svg {
+      width: 100%; height: 100%; object-fit: contain;
     }
 
     /* =========================================================================
@@ -551,6 +603,7 @@
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+      direction: ltr; /* Matches swipe track order left-to-right */
     }
     .nav-btn {
       background: transparent;
@@ -566,14 +619,13 @@
       padding: 6px 4px;
       border-radius: 10px;
       cursor: pointer;
+      transition: background 0.2s, color 0.2s;
     }
     .nav-btn.active {
       color: var(--accent);
       background: var(--accent-bg);
     }
 
-    .mobile-pane { display: none; }
-    .mobile-pane.active { display: block; }
     .desktop-only { display: none !important; }
 
     /* =========================================================================
@@ -587,14 +639,28 @@
       .kpi-card.desktop-only { display: flex !important; }
       .mobile-only { display: none !important; }
 
-      .workspace-grid {
+      .swipe-viewport {
+        overflow: visible;
+        direction: var(--app-dir);
+      }
+      .swipe-track {
         display: grid;
         grid-template-columns: 1.25fr 1fr;
         gap: 14px;
         align-items: start;
+        transform: none !important;
+        transition: none !important;
       }
-      .mobile-pane { display: block !important; }
-      #paneTags { display: none !important; }
+      .mobile-pane {
+        min-width: 0;
+        padding-inline: 0;
+      }
+      #paneMeta {
+        grid-column: 1 / -1;
+      }
+      #paneTags {
+        display: none !important;
+      }
       .meta-grid { grid-template-columns: repeat(4, 1fr); }
       .kpi-grid { grid-template-columns: repeat(4, 1fr); }
     }
@@ -801,8 +867,19 @@
     <aside class="sidebar">
       <div class="sidebar-header">
         <div class="brand-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2.5-7 4 14 2.5-7H21" />
+          <img src="./icon.png" alt="PROXIMITOR" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+          <!-- Inline SVG Fallback matching the Proximity Probe icon.png -->
+          <svg style="display:none;" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+            <rect width="120" height="120" rx="18" fill="#ffffff"/>
+            <path d="M18 42 C10 53 10 69 18 80" fill="none" stroke="#1d8cf8" stroke-width="5" stroke-linecap="round"/>
+            <path d="M27 46 C21 55 21 67 27 76" fill="none" stroke="#1d8cf8" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M35 51 C31 57 31 65 35 71" fill="none" stroke="#1d8cf8" stroke-width="4" stroke-linecap="round"/>
+            <path d="M84 56 C96 55 103 63 97 73 C91 83 78 82 72 74" fill="none" stroke="#1e293b" stroke-width="6.5" stroke-linecap="round"/>
+            <rect x="76" y="50" width="9" height="14" rx="3" fill="#2563eb" stroke="#0f172a" stroke-width="2"/>
+            <path d="M54 44 L77 46 C81 47 82 67 77 68 L54 70 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
+            <ellipse cx="52" cy="57" rx="10" ry="16" fill="#2563eb" stroke="#0f172a" stroke-width="2.5"/>
+            <ellipse cx="46" cy="57" rx="9" ry="12" fill="#f59e0b" stroke="#0f172a" stroke-width="2.2"/>
+            <ellipse cx="43" cy="57" rx="6" ry="9" fill="#facc15"/>
           </svg>
         </div>
         <div>
@@ -827,9 +904,19 @@
     <div class="main-col">
       <header class="topbar">
         <div class="topbar-left">
-          <div class="brand-icon mobile-only" style="width:34px; height:34px;">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2.5-7 4 14 2.5-7H21" />
+          <div class="brand-icon mobile-only" style="width:36px; height:36px;">
+            <img src="./icon.png" alt="PROXIMITOR" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+            <svg style="display:none;" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+              <rect width="120" height="120" rx="18" fill="#ffffff"/>
+              <path d="M18 42 C10 53 10 69 18 80" fill="none" stroke="#1d8cf8" stroke-width="5" stroke-linecap="round"/>
+              <path d="M27 46 C21 55 21 67 27 76" fill="none" stroke="#1d8cf8" stroke-width="4.5" stroke-linecap="round"/>
+              <path d="M35 51 C31 57 31 65 35 71" fill="none" stroke="#1d8cf8" stroke-width="4" stroke-linecap="round"/>
+              <path d="M84 56 C96 55 103 63 97 73 C91 83 78 82 72 74" fill="none" stroke="#1e293b" stroke-width="6.5" stroke-linecap="round"/>
+              <rect x="76" y="50" width="9" height="14" rx="3" fill="#2563eb" stroke="#0f172a" stroke-width="2"/>
+              <path d="M54 44 L77 46 C81 47 82 67 77 68 L54 70 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
+              <ellipse cx="52" cy="57" rx="10" ry="16" fill="#2563eb" stroke="#0f172a" stroke-width="2.5"/>
+              <ellipse cx="46" cy="57" rx="9" ry="12" fill="#f59e0b" stroke="#0f172a" stroke-width="2.2"/>
+              <ellipse cx="43" cy="57" rx="6" ry="9" fill="#facc15"/>
             </svg>
           </div>
           <div style="min-width:0;">
@@ -858,8 +945,18 @@
         <!-- EMPTY STATE -->
         <div id="emptyStateView" class="empty-state">
           <div class="empty-icon">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            <img src="./icon.png" alt="PROXIMITOR" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" />
+            <svg style="display:none;" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+              <rect width="120" height="120" rx="18" fill="#ffffff"/>
+              <path d="M18 42 C10 53 10 69 18 80" fill="none" stroke="#1d8cf8" stroke-width="5" stroke-linecap="round"/>
+              <path d="M27 46 C21 55 21 67 27 76" fill="none" stroke="#1d8cf8" stroke-width="4.5" stroke-linecap="round"/>
+              <path d="M35 51 C31 57 31 65 35 71" fill="none" stroke="#1d8cf8" stroke-width="4" stroke-linecap="round"/>
+              <path d="M84 56 C96 55 103 63 97 73 C91 83 78 82 72 74" fill="none" stroke="#1e293b" stroke-width="6.5" stroke-linecap="round"/>
+              <rect x="76" y="50" width="9" height="14" rx="3" fill="#2563eb" stroke="#0f172a" stroke-width="2"/>
+              <path d="M54 44 L77 46 C81 47 82 67 77 68 L54 70 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/>
+              <ellipse cx="52" cy="57" rx="10" ry="16" fill="#2563eb" stroke="#0f172a" stroke-width="2.5"/>
+              <ellipse cx="46" cy="57" rx="9" ry="12" fill="#f59e0b" stroke="#0f172a" stroke-width="2.2"/>
+              <ellipse cx="43" cy="57" rx="6" ry="9" fill="#facc15"/>
             </svg>
           </div>
           <h2 style="margin:0 0 8px; font-size:18px;" data-i18n="emptyTitle">No Calibration Tags Yet</h2>
@@ -899,126 +996,146 @@
             </div>
           </div>
 
-          <div class="workspace-grid">
+          <!-- Interactive Swipe Carousel on Mobile / 2-Column Grid on Desktop -->
+          <div class="swipe-viewport" id="swipeViewport">
+            <div class="swipe-track" id="swipeTrack">
 
-            <!-- PANE 1: READINGS TABLE -->
-            <div id="paneReadings" class="mobile-pane active">
-              <!-- Wide Probe Status Banner directly above Measurements -->
-              <div id="probeStatusBanner" class="probe-status-banner pending">
-                <div class="probe-status-main" id="probeBannerTitle">⏳ PENDING — Enter Readings</div>
-                <div class="probe-status-sub" id="probeBannerSub">0.50–2.25 mm (±5.0%)</div>
-              </div>
+              <!-- PANE 1 (Index 0): READINGS TABLE -->
+              <div id="paneReadings" class="mobile-pane">
+                <!-- Wide Probe Status Banner directly above Measurements -->
+                <div id="probeStatusBanner" class="probe-status-banner pending">
+                  <div class="probe-status-main" id="probeBannerTitle">⏳ PENDING — Enter Readings</div>
+                  <div class="probe-status-sub" id="probeBannerSub">0.50–2.25 mm (±5.0%)</div>
+                </div>
 
-              <div class="card">
-                <div class="card-header">
-                  <div class="card-title">
-                    <span data-i18n="readingsTitle">Measurements (Enter for Next)</span>
-                    <span class="mono" style="font-size:11.5px; color:var(--text-muted);" id="readingsCounter">0/11</span>
+                <div class="card">
+                  <div class="card-header">
+                    <div class="card-title">
+                      <span data-i18n="readingsTitle">Measurements (Enter for Next)</span>
+                      <span class="mono" style="font-size:11.5px; color:var(--text-muted);" id="readingsCounter">0/11</span>
+                    </div>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                      <span style="font-size:11px; color:var(--text-dim);">0.50–2.25 mm</span>
+                      <button class="btn btn-danger btn-sm" id="btnClearVolts" data-i18n="clearVolts">Clear Volts</button>
+                    </div>
                   </div>
-                  <div style="display:flex; gap:6px; align-items:center;">
-                    <span style="font-size:11px; color:var(--text-dim);">0.50–2.25 mm</span>
-                    <button class="btn btn-danger btn-sm" id="btnClearVolts" data-i18n="clearVolts">Clear Volts</button>
+
+                  <div class="table-wrap">
+                    <table class="cal-table">
+                      <thead>
+                        <tr>
+                          <th>mm</th>
+                          <th>GAP (-V)</th>
+                          <th>Step SF</th>
+                          <th>Cum. ISF</th>
+                          <th>% Error</th>
+                          <th data-i18n="colStatus">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody id="readingsTbody"></tbody>
+                    </table>
                   </div>
                 </div>
+              </div>
 
-                <div class="table-wrap">
-                  <table class="cal-table">
-                    <thead>
-                      <tr>
-                        <th>mm</th>
-                        <th>GAP (-V)</th>
-                        <th>Step SF</th>
-                        <th>Cum. ISF</th>
-                        <th>% Error</th>
-                        <th data-i18n="colStatus">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody id="readingsTbody"></tbody>
-                  </table>
+              <!-- PANE 2 (Index 1): CHARTS -->
+              <div id="paneCharts" class="mobile-pane">
+                <div class="card">
+                  <div class="card-header">
+                    <div class="card-title" data-i18n="chart1Title">Calibration Curve: GAP (-V) vs Displacement (mm)</div>
+                  </div>
+                  <div class="chart-box" id="chartCalBox"></div>
+                </div>
+
+                <div class="card">
+                  <div class="card-header">
+                    <div class="card-title" data-i18n="chart2Title">Scale Factor Error (%) — ±5% Limits</div>
+                  </div>
+                  <div class="chart-box" id="chartErrBox"></div>
                 </div>
               </div>
-            </div>
 
-            <!-- PANE 2: CHARTS -->
-            <div id="paneCharts" class="mobile-pane">
-              <div class="card">
-                <div class="card-header">
-                  <div class="card-title" data-i18n="chart1Title">Calibration Curve: GAP (-V) vs Displacement (mm)</div>
-                </div>
-                <div class="chart-box" id="chartCalBox"></div>
-              </div>
-
-              <div class="card">
-                <div class="card-header">
-                  <div class="card-title" data-i18n="chart2Title">Scale Factor Error (%) — ±5% Limits</div>
-                </div>
-                <div class="chart-box" id="chartErrBox"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- PANE 3: EQUIPMENT METADATA -->
-          <div id="paneMeta" class="mobile-pane">
-            <div class="card">
-              <div class="card-header">
-                <div class="card-title" data-i18n="metaTitle">Equipment & Probe Details</div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button class="btn btn-sm" id="btnDuplicateTag" data-i18n="duplicate">Duplicate Tag</button>
-                  <button class="btn btn-danger btn-sm" id="btnDeleteTag">🗑️ <span data-i18n="delete">Delete Tag</span></button>
+              <!-- PANE 3 (Index 2): EQUIPMENT METADATA -->
+              <div id="paneMeta" class="mobile-pane">
+                <div class="card">
+                  <div class="card-header">
+                    <div class="card-title" data-i18n="metaTitle">Equipment & Probe Details</div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button class="btn btn-sm" id="btnDuplicateTag" data-i18n="duplicate">Duplicate Tag</button>
+                      <button class="btn btn-danger btn-sm" id="btnDeleteTag">🗑️ <span data-i18n="delete">Delete Tag</span></button>
+                    </div>
+                  </div>
+                  <div class="meta-grid" id="metaFormGrid"></div>
                 </div>
               </div>
-              <div class="meta-grid" id="metaFormGrid"></div>
-            </div>
-          </div>
 
-          <!-- PANE 4: TAGS (Mobile Only) -->
-          <div id="paneTags" class="mobile-pane">
-            <div class="card">
-              <div class="card-header">
-                <div class="card-title" data-i18n="tagsTitle">Tags Management</div>
+              <!-- PANE 4 (Index 3): TAGS (Mobile Only) -->
+              <div id="paneTags" class="mobile-pane">
+                <div class="card">
+                  <div class="card-header">
+                    <div class="card-title" data-i18n="tagsTitle">Tags & Excel Import</div>
+                  </div>
+                  <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                    <button class="btn btn-primary btn-sm" id="btnMobNew">+ <span data-i18n="newTag">New Tag</span></button>
+                    <button class="btn btn-success btn-sm" id="btnMobExcel">📗 <span data-i18n="importExcel">Import Excel</span></button>
+                    <button class="btn btn-sm" id="btnMobCert">📜 <span data-i18n="certBtn">Validity Cert</span></button>
+                    <button class="btn btn-sm" id="btnMobCsv">CSV</button>
+                  </div>
+                  <div id="mobileTagList" style="display:flex; flex-direction:column; gap:8px;"></div>
+                </div>
               </div>
-              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                <button class="btn btn-primary btn-sm" id="btnMobNew">+ <span data-i18n="newTag">New Tag</span></button>
-                <button class="btn btn-success btn-sm" id="btnMobExcel">📗 <span data-i18n="importExcel">Import Excel</span></button>
-                <button class="btn btn-sm" id="btnMobCert">📜 <span data-i18n="certBtn">Validity Cert</span></button>
-                <button class="btn btn-sm" id="btnMobCsv">CSV</button>
-              </div>
-              <div id="mobileTagList" style="display:flex; flex-direction:column; gap:8px;"></div>
-            </div>
-          </div>
 
-        </div>
-      </div>
-    </div>
-  </div>
+            </div> <!-- /swipe-track -->
+          </div> <!-- /swipe-viewport -->
+
+        </div> <!-- /activeWorkspace -->
+      </div> <!-- /content-wrap -->
+    </div> <!-- /main-col -->
+  </div> <!-- /app-shell -->
 
   <!-- ==================== MOBILE BOTTOM NAV ==================== -->
   <nav class="bottom-nav" id="mobileBottomNav">
-    <button class="nav-btn active" data-pane="paneReadings">
+    <button class="nav-btn active" data-pane="paneReadings" data-pane-idx="0">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
       </svg>
       <span data-i18n="navReadings">Readings</span>
     </button>
-    <button class="nav-btn" data-pane="paneCharts">
+    <button class="nav-btn" data-pane="paneCharts" data-pane-idx="1">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
       </svg>
       <span data-i18n="navCharts">Charts</span>
     </button>
-    <button class="nav-btn" data-pane="paneMeta">
+    <button class="nav-btn" data-pane="paneMeta" data-pane-idx="2">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
       </svg>
       <span data-i18n="navMeta">Details</span>
     </button>
-    <button class="nav-btn" data-pane="paneTags">
+    <button class="nav-btn" data-pane="paneTags" data-pane-idx="3">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
       </svg>
       <span data-i18n="navTags">Tags</span>
     </button>
   </nav>
+
+  <!-- ==================== NEW TAG NAME MODAL ==================== -->
+  <div class="modal-backdrop" id="newTagModal">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px; font-size:16px;" data-i18n="newTagModalTitle">Create New Tag</h3>
+      <p style="margin:0 0 14px; font-size:12.5px; color:var(--text-muted);" data-i18n="newTagModalDesc">Enter the probe tag name or equipment number first:</p>
+      <div style="margin-bottom:16px;">
+        <label class="field-label" data-i18n="tagNameLabel">Tag Name / Number</label>
+        <input type="text" id="newTagNameInput" class="input mono" placeholder="e.g. GE-302901A" autocomplete="off" />
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn btn-sm" id="btnNewTagCancel" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="btnNewTagCreate" data-i18n="startCal">Start Calibration</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ==================== VALIDITY CERTIFICATE MODAL ==================== -->
   <div class="modal-backdrop" id="certModal">
@@ -1081,24 +1198,6 @@
     </div>
   </div>
 
-  <!-- ==================== NEW TAG NAME MODAL ==================== -->
-  <div class="modal-backdrop" id="newTagModal">
-    <div class="modal-card">
-      <div class="card-header" style="margin-bottom:10px;">
-        <div class="card-title">🏷️ <span data-i18n="newTagModalTitle">Create New Tag</span></div>
-        <button type="button" class="btn btn-sm" id="btnNewTagClose">✕</button>
-      </div>
-      <div style="margin-bottom:16px;">
-        <label class="field-label" for="newTagNameInput" data-i18n="newTagNameLabel">Tag Name / Number</label>
-        <input type="text" id="newTagNameInput" class="input mono" placeholder="e.g. GE-302901A" autocomplete="off" />
-      </div>
-      <div style="display:flex; justify-content:flex-end; gap:8px;">
-        <button type="button" class="btn btn-sm" id="btnNewTagCancel" data-i18n="cancel">Cancel</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btnNewTagCreate" data-i18n="createTag">Start Calibration</button>
-      </div>
-    </div>
-  </div>
-
   <!-- ==================== PWA INSTALL DIAGNOSTIC MODAL ==================== -->
   <div class="modal-backdrop" id="installHelpModal">
     <div class="modal-card">
@@ -1123,6 +1222,7 @@
       // =========================================================================
       var STORAGE_KEY = 'proximitor_pwa_sheets_v3';
       var DISPLACEMENTS = [0.00, 0.25, 0.50, 0.75, 1.00, 1.25, 1.50, 1.75, 2.00, 2.25, 2.50, 2.75, 3.00];
+      var PANE_IDS = ['paneReadings', 'paneCharts', 'paneMeta', 'paneTags'];
       var LIN_MIN = 0.50;
       var LIN_MAX = 2.25;
       var TOLERANCE = 5.0; // ±5.0%
@@ -1149,11 +1249,15 @@
           metaTitle: 'بيانات المعدة والمجس',
           duplicate: 'نسخ التاج',
           delete: 'حذف التاج',
-          tagsTitle: 'إدارة التاجات',
+          tagsTitle: 'إدارة التاجات واستيراد إكسل',
           navReadings: 'القراءات',
           navCharts: 'المنحنيات',
           navMeta: 'البيانات',
           navTags: 'التاجات',
+          newTagModalTitle: 'إنشاء تاج جديد',
+          newTagModalDesc: 'أدخل اسم أو رقم التاج أولاً قبل البدء:',
+          tagNameLabel: 'اسم / رقم التاج (Tag #)',
+          startCal: 'ابدأ المعايرة',
           certModalTitle: 'إعداد ومعاينة شهادة الصلاحية',
           printPdf: 'طباعة / حفظ PDF',
           certNoLabel: 'رقم الشهادة (Cert #)',
@@ -1162,9 +1266,6 @@
           certRefDevLabel: 'جهاز المعايرة المرجعي',
           certCalByLabel: 'القائم بالمعايرة',
           certAppByLabel: 'المعتمد',
-          newTagModalTitle: 'إنشاء تاج جديد',
-          newTagNameLabel: 'اسم / رقم التاج (Tag Name)',
-          createTag: 'ابدأ المعايرة',
           cancel: 'إلغاء',
           confirm: 'تأكيد',
           searchPlaceholder: 'بحث عن تاج...',
@@ -1191,11 +1292,15 @@
           metaTitle: 'Equipment & Probe Details',
           duplicate: 'Duplicate Tag',
           delete: 'Delete Tag',
-          tagsTitle: 'Tags Management',
+          tagsTitle: 'Tags & Excel Import',
           navReadings: 'Readings',
           navCharts: 'Charts',
           navMeta: 'Details',
           navTags: 'Tags',
+          newTagModalTitle: 'Create New Tag',
+          newTagModalDesc: 'Enter the probe tag name or equipment number first:',
+          tagNameLabel: 'Tag Name / Number',
+          startCal: 'Start Calibration',
           certModalTitle: 'Validity Certificate Setup & Preview',
           printPdf: 'Print / Save PDF',
           certNoLabel: 'Certificate #',
@@ -1204,9 +1309,6 @@
           certRefDevLabel: 'Reference Calibrator',
           certCalByLabel: 'Calibrated By',
           certAppByLabel: 'Approved By',
-          newTagModalTitle: 'Create New Tag',
-          newTagNameLabel: 'Tag Name / Number',
-          createTag: 'Start Calibration',
           cancel: 'Cancel',
           confirm: 'Confirm',
           searchPlaceholder: 'Search tag...',
@@ -1243,7 +1345,7 @@
         theme: 'dark',
         sheets: [],
         activeId: null,
-        activePane: 'paneReadings',
+        activePaneIndex: 0,
         searchQuery: ''
       };
       var pendingConfirmCallback = null;
@@ -1593,13 +1695,13 @@
           var activeCls = s.id === state.activeId ? ' active' : '';
           html += '' +
             '<div class="tag-item' + activeCls + '" data-select-tag="' + escapeHtml(s.id) + '">' +
-              '<div style="min-width:0; flex:1;">' +
+              '<div style="min-width:0;">' +
                 '<div class="tag-item-name">' + escapeHtml(s.tag || 'UNTITLED') + '</div>' +
                 '<div class="tag-item-sub">' + escapeHtml(s.channel ? ('CH ' + s.channel + ' • ') : '') + escapeHtml(s.date || '') + '</div>' +
               '</div>' +
               '<div class="tag-item-right">' +
                 '<span class="badge ' + badgeCls + '">' + c.status + '</span>' +
-                '<button type="button" class="tag-del-btn" data-delete-tag="' + escapeHtml(s.id) + '" title="Delete Tag">🗑️</button>' +
+                '<button type="button" class="tag-del-btn" data-delete-tag="' + escapeHtml(s.id) + '" title="Delete">🗑️</button>' +
               '</div>' +
             '</div>';
         }
@@ -1750,7 +1852,7 @@
         var emptyEl = document.getElementById('emptyStateView');
         var workEl = document.getElementById('activeWorkspace');
         var btnCert = document.getElementById('btnTopCert');
-        var btnDelTop = document.getElementById('btnTopDelete');
+        var btnDel = document.getElementById('btnTopDelete');
         var btnCsv = document.getElementById('btnTopCsv');
         var topBadge = document.getElementById('topStatusBadge');
 
@@ -1758,7 +1860,7 @@
           emptyEl.style.display = 'block';
           workEl.style.display = 'none';
           btnCert.style.display = 'none';
-          btnDelTop.style.display = 'none';
+          btnDel.style.display = 'none';
           btnCsv.style.display = 'none';
           topBadge.style.display = 'none';
           document.getElementById('topTagName').textContent = 'PROXIMITOR®';
@@ -1769,7 +1871,7 @@
         emptyEl.style.display = 'none';
         workEl.style.display = 'block';
         btnCert.style.display = 'inline-flex';
-        btnDelTop.style.display = 'inline-flex';
+        btnDel.style.display = 'inline-flex';
         btnCsv.style.display = '';
 
         var calc = computeCalibration(s);
@@ -1777,24 +1879,147 @@
         renderTable(s, calc);
         renderCharts(calc);
         renderMetaForm(s);
+        applySwipePosition(false);
       }
 
       // =========================================================================
-      // 6. ACTIONS
+      // 6. MOBILE INTERACTIVE SWIPE CAROUSEL (See Both Screens While Swiping)
       // =========================================================================
-      function addNewTag() {
-        var modal = document.getElementById('newTagModal');
-        var input = document.getElementById('newTagNameInput');
-        if (!modal || !input) {
-          createAndOpenTag('');
+      function isMobileViewport() {
+        return window.innerWidth < 900;
+      }
+
+      function applySwipePosition(animate) {
+        var track = document.getElementById('swipeTrack');
+        if (!track) return;
+        if (!isMobileViewport()) {
+          track.style.transition = '';
+          track.style.transform = '';
           return;
         }
+        track.style.transition = animate ? 'transform 340ms cubic-bezier(0.22, 0.85, 0.32, 1)' : 'none';
+        track.style.transform = 'translate3d(' + (-state.activePaneIndex * 100) + '%, 0, 0)';
+      }
+
+      function switchMobilePaneByIndex(idx, animate) {
+        if (idx < 0) idx = 0;
+        if (idx >= PANE_IDS.length) idx = PANE_IDS.length - 1;
+        state.activePaneIndex = idx;
+
+        var navBtns = document.querySelectorAll('.nav-btn');
+        for (var j = 0; j < navBtns.length; j++) {
+          navBtns[j].classList.toggle('active', j === idx);
+        }
+        applySwipePosition(animate !== false);
+      }
+
+      function switchMobilePane(paneId) {
+        var idx = PANE_IDS.indexOf(paneId);
+        if (idx === -1) idx = 0;
+        switchMobilePaneByIndex(idx, true);
+      }
+
+      function initInteractiveSwipe() {
+        var viewport = document.getElementById('swipeViewport');
+        var track = document.getElementById('swipeTrack');
+        if (!viewport || !track) return;
+
+        var startX = 0;
+        var startY = 0;
+        var lastX = 0;
+        var startTime = 0;
+        var isDragging = false;
+        var isLockedVertical = false;
+        var tableWrapEl = null;
+
+        viewport.addEventListener('touchstart', function (e) {
+          if (!isMobileViewport() || !e.touches || e.touches.length !== 1) return;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          lastX = startX;
+          startTime = Date.now();
+          isDragging = false;
+          isLockedVertical = false;
+          tableWrapEl = e.target.closest ? e.target.closest('.table-wrap') : null;
+        }, { passive: true });
+
+        viewport.addEventListener('touchmove', function (e) {
+          if (!isMobileViewport() || !e.touches || e.touches.length !== 1 || isLockedVertical) return;
+          var curX = e.touches[0].clientX;
+          var curY = e.touches[0].clientY;
+          var dx = curX - startX;
+          var dy = curY - startY;
+
+          if (!isDragging) {
+            if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) {
+              isLockedVertical = true;
+              return;
+            }
+            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+              // If touching inside an overflowing table that can still scroll in this direction, let table scroll
+              if (tableWrapEl && tableWrapEl.scrollWidth > tableWrapEl.clientWidth + 2) {
+                var canScrollLeft = tableWrapEl.scrollLeft > 1;
+                var canScrollRight = tableWrapEl.scrollLeft + tableWrapEl.clientWidth < tableWrapEl.scrollWidth - 1;
+                if ((dx > 0 && canScrollLeft) || (dx < 0 && canScrollRight)) {
+                  isLockedVertical = true;
+                  return;
+                }
+              }
+              isDragging = true;
+              track.style.transition = 'none';
+            }
+          }
+
+          if (isDragging) {
+            e.preventDefault();
+            lastX = curX;
+            var offset = dx;
+            // Gentle rubber-band resistance at the first and last tab edges
+            if ((state.activePaneIndex === 0 && offset > 0) ||
+                (state.activePaneIndex === PANE_IDS.length - 1 && offset < 0)) {
+              offset = offset * 0.28;
+            }
+            track.style.transform = 'translate3d(calc(' + (-state.activePaneIndex * 100) + '% + ' + offset + 'px), 0, 0)';
+          }
+        }, { passive: false });
+
+        function finishSwipe() {
+          if (!isDragging) return;
+          isDragging = false;
+          var dx = lastX - startX;
+          var elapsed = Math.max(1, Date.now() - startTime);
+          var velocity = dx / elapsed; // px per ms
+          var width = viewport.clientWidth || window.innerWidth || 360;
+          var nextIdx = state.activePaneIndex;
+
+          if (dx < -(width * 0.22) || (velocity < -0.35 && dx < -30)) {
+            if (nextIdx < PANE_IDS.length - 1) nextIdx++;
+          } else if (dx > (width * 0.22) || (velocity > 0.35 && dx > 30)) {
+            if (nextIdx > 0) nextIdx--;
+          }
+
+          switchMobilePaneByIndex(nextIdx, true);
+        }
+
+        viewport.addEventListener('touchend', finishSwipe, { passive: true });
+        viewport.addEventListener('touchcancel', finishSwipe, { passive: true });
+
+        window.addEventListener('resize', function () {
+          applySwipePosition(false);
+        });
+      }
+
+      // =========================================================================
+      // 7. ACTIONS (New Tag Modal, Duplicate, Delete, Clear Volts, Excel, CSV)
+      // =========================================================================
+      function openNewTagModal() {
+        var modal = document.getElementById('newTagModal');
+        var input = document.getElementById('newTagNameInput');
+        if (!modal || !input) return;
         input.value = '';
         input.placeholder = 'TAG-' + (state.sheets.length + 1);
         modal.classList.add('open');
-        setTimeout(function () {
-          input.focus();
-        }, 60);
+        setTimeout(function () { input.focus(); }, 60);
       }
 
       function closeNewTagModal() {
@@ -1802,26 +2027,21 @@
         if (modal) modal.classList.remove('open');
       }
 
-      function createAndOpenTag(customName) {
-        var name = (customName || '').trim() || ('TAG-' + (state.sheets.length + 1));
-        var s = createBlankSheet(name);
+      function confirmCreateNewTag() {
+        var input = document.getElementById('newTagNameInput');
+        var name = input ? input.value.trim() : '';
+        closeNewTagModal();
+        var s = createBlankSheet(name || ('TAG-' + (state.sheets.length + 1)));
         state.sheets.push(s);
         state.activeId = s.id;
         saveState();
         switchMobilePane('paneReadings');
         renderAll();
-        showToast(state.lang === 'ar' ? ('تم إنشاء ' + s.tag + ' بخانات فولت فارغة') : ('Created ' + s.tag + ' with blank voltages'));
+        showToast(state.lang === 'ar' ? ('تم إنشاء ' + s.tag) : ('Created ' + s.tag));
         setTimeout(function () {
           var firstActive = document.querySelector('.v-input[data-v-idx="1"]');
           if (firstActive) firstActive.focus();
-        }, 60);
-      }
-
-      function confirmCreateNewTag() {
-        var input = document.getElementById('newTagNameInput');
-        var name = input ? input.value : '';
-        closeNewTagModal();
-        createAndOpenTag(name);
+        }, 80);
       }
 
       function duplicateTag() {
@@ -1837,10 +2057,10 @@
         showToast(state.lang === 'ar' ? ('تم النسخ: ' + copy.tag) : ('Duplicated as ' + copy.tag));
       }
 
-      function requestDeleteTagById(tagId) {
+      function requestDeleteTagById(targetId) {
         var target = null;
         for (var i = 0; i < state.sheets.length; i++) {
-          if (state.sheets[i].id === tagId) {
+          if (state.sheets[i].id === targetId) {
             target = state.sheets[i];
             break;
           }
@@ -1848,7 +2068,7 @@
         if (!target) return;
         openConfirm(
           state.lang === 'ar' ? 'حذف التاج' : 'Delete Tag',
-          state.lang === 'ar' ? ('هل أنت متأكد من حذف "' + (target.tag || 'UNTITLED') + '"؟') : ('Are you sure you want to delete "' + (target.tag || 'UNTITLED') + '"?'),
+          state.lang === 'ar' ? ('هل أنت متأكد من حذف "' + target.tag + '"؟') : ('Are you sure you want to delete "' + target.tag + '"?'),
           function () {
             state.sheets = state.sheets.filter(function (item) { return item.id !== target.id; });
             if (state.activeId === target.id) {
@@ -1863,8 +2083,7 @@
 
       function requestDeleteTag() {
         var s = getActiveSheet();
-        if (!s) return;
-        requestDeleteTagById(s.id);
+        if (s) requestDeleteTagById(s.id);
       }
 
       function requestClearVolts() {
@@ -1977,7 +2196,7 @@
       function handleExcelFile(file) {
         if (!file) return;
         if (typeof XLSX === 'undefined') {
-          showToast(state.lang === 'ar' ? 'مكتبة الإكسل غير محمّلة (تحتاج إنترنت أول مرة)' : 'Excel library not loaded (requires internet once)');
+          showToast(state.lang === 'ar' ? 'مكتبة الإكسل غير محمّلة (تحتاج إنترنت أول مرة)' : 'Excel library not loaded');
           return;
         }
         var baseFileName = file.name.replace(/\.[^/.]+$/, '').trim() || 'IMPORTED-TAG';
@@ -2061,7 +2280,7 @@
       }
 
       // =========================================================================
-      // 7. VALIDITY CERTIFICATE (With Embedded Graphs)
+      // 8. VALIDITY CERTIFICATE (With Embedded Graphs)
       // =========================================================================
       function addMonthsToDate(dateStr, months) {
         var d = dateStr ? new Date(dateStr) : new Date();
@@ -2186,20 +2405,8 @@
       }
 
       // =========================================================================
-      // 8. UI HELPERS
+      // 9. UI HELPERS (Modals & Toast)
       // =========================================================================
-      function switchMobilePane(paneId) {
-        state.activePane = paneId;
-        var panes = document.querySelectorAll('.mobile-pane');
-        for (var i = 0; i < panes.length; i++) {
-          panes[i].classList.toggle('active', panes[i].id === paneId);
-        }
-        var navBtns = document.querySelectorAll('.nav-btn');
-        for (var j = 0; j < navBtns.length; j++) {
-          navBtns[j].classList.toggle('active', navBtns[j].getAttribute('data-pane') === paneId);
-        }
-      }
-
       function openConfirm(title, msg, onOk) {
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
@@ -2221,14 +2428,32 @@
       }
 
       // =========================================================================
-      // 9. EVENT BINDING
+      // 10. EVENT BINDING
       // =========================================================================
       function bindEvents() {
+        // New Tag buttons -> open name prompt modal first
         ['btnSidebarNew', 'btnTopNew', 'btnEmptyNew', 'btnMobNew'].forEach(function (id) {
           var el = document.getElementById(id);
-          if (el) el.addEventListener('click', addNewTag);
+          if (el) el.addEventListener('click', openNewTagModal);
         });
 
+        var btnNewCancel = document.getElementById('btnNewTagCancel');
+        var btnNewCreate = document.getElementById('btnNewTagCreate');
+        var newTagInput = document.getElementById('newTagNameInput');
+        if (btnNewCancel) btnNewCancel.addEventListener('click', closeNewTagModal);
+        if (btnNewCreate) btnNewCreate.addEventListener('click', confirmCreateNewTag);
+        if (newTagInput) {
+          newTagInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              confirmCreateNewTag();
+            } else if (e.key === 'Escape') {
+              closeNewTagModal();
+            }
+          });
+        }
+
+        // Excel Import buttons
         var excelIn = document.getElementById('excelFileInput');
         ['btnSidebarExcel', 'btnTopExcel', 'btnEmptyExcel', 'btnMobExcel'].forEach(function (id) {
           var el = document.getElementById(id);
@@ -2243,9 +2468,11 @@
           if (e.target.files && e.target.files[0]) handleExcelFile(e.target.files[0]);
         });
 
+        // CSV Export
         document.getElementById('btnTopCsv').addEventListener('click', exportCSV);
         document.getElementById('btnMobCsv').addEventListener('click', exportCSV);
 
+        // Validity Certificate
         document.getElementById('btnTopCert').addEventListener('click', openCertificateModal);
         document.getElementById('btnMobCert').addEventListener('click', openCertificateModal);
         document.getElementById('btnCloseCert').addEventListener('click', function () {
@@ -2267,11 +2494,13 @@
           document.getElementById(id).addEventListener('input', renderCertificatePreview);
         });
 
+        // Clear Volts, Duplicate, Delete
         document.getElementById('btnClearVolts').addEventListener('click', requestClearVolts);
         document.getElementById('btnDuplicateTag').addEventListener('click', duplicateTag);
         document.getElementById('btnDeleteTag').addEventListener('click', requestDeleteTag);
         document.getElementById('btnTopDelete').addEventListener('click', requestDeleteTag);
 
+        // Theme & Language
         document.getElementById('btnTheme').addEventListener('click', function () {
           state.theme = state.theme === 'dark' ? 'light' : 'dark';
           document.body.classList.toggle('light', state.theme === 'light');
@@ -2284,13 +2513,14 @@
           renderAll();
         });
 
+        // Search
         document.getElementById('sidebarSearch').addEventListener('input', function (e) {
           state.searchQuery = e.target.value;
           renderTagLists();
         });
 
-        // Tag Selection & Quick Delete (Delegated)
-        function onTagClick(e) {
+        // Tag Selection & Delete from Lists (Delegated)
+        function onTagListClick(e) {
           var delBtn = e.target.closest('[data-delete-tag]');
           if (delBtn) {
             e.stopPropagation();
@@ -2303,15 +2533,18 @@
           switchMobilePane('paneReadings');
           renderAll();
         }
-        document.getElementById('sidebarTagList').addEventListener('click', onTagClick);
-        document.getElementById('mobileTagList').addEventListener('click', onTagClick);
+        document.getElementById('sidebarTagList').addEventListener('click', onTagListClick);
+        document.getElementById('mobileTagList').addEventListener('click', onTagListClick);
 
+        // Mobile Bottom Nav Clicks
         document.getElementById('mobileBottomNav').addEventListener('click', function (e) {
           var btn = e.target.closest('.nav-btn');
           if (!btn) return;
-          switchMobilePane(btn.getAttribute('data-pane'));
+          var idx = parseInt(btn.getAttribute('data-pane-idx'), 10);
+          if (!isNaN(idx)) switchMobilePaneByIndex(idx, true);
         });
 
+        // Voltage Input Live Updates
         var tbody = document.getElementById('readingsTbody');
         tbody.addEventListener('input', function (e) {
           if (!e.target.classList.contains('v-input')) return;
@@ -2341,6 +2574,7 @@
           }
         });
 
+        // Metadata Form Live Updates
         document.getElementById('metaFormGrid').addEventListener('input', function (e) {
           var key = e.target.getAttribute('data-meta-key');
           if (!key) return;
@@ -2359,6 +2593,7 @@
           }
         });
 
+        // Confirm Modal
         var btnCancel = document.getElementById('btnConfirmCancel');
         var btnOk = document.getElementById('btnConfirmOk');
         if (btnCancel) btnCancel.addEventListener('click', closeConfirm);
@@ -2369,35 +2604,10 @@
             if (typeof cb === 'function') cb();
           });
         }
-
-        // New Tag Name Modal events
-        var newTagModal = document.getElementById('newTagModal');
-        var newTagInput = document.getElementById('newTagNameInput');
-        var btnNewTagClose = document.getElementById('btnNewTagClose');
-        var btnNewTagCancel = document.getElementById('btnNewTagCancel');
-        var btnNewTagCreate = document.getElementById('btnNewTagCreate');
-        if (btnNewTagClose) btnNewTagClose.addEventListener('click', closeNewTagModal);
-        if (btnNewTagCancel) btnNewTagCancel.addEventListener('click', closeNewTagModal);
-        if (btnNewTagCreate) btnNewTagCreate.addEventListener('click', confirmCreateNewTag);
-        if (newTagInput) {
-          newTagInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              confirmCreateNewTag();
-            } else if (e.key === 'Escape') {
-              closeNewTagModal();
-            }
-          });
-        }
-        if (newTagModal) {
-          newTagModal.addEventListener('click', function (e) {
-            if (e.target === newTagModal) closeNewTagModal();
-          });
-        }
       }
 
       // =========================================================================
-      // 10. INIT & SERVICE WORKER REGISTRATION + PWA INSTALL PROMPT
+      // 11. INIT, SERVICE WORKER REGISTRATION & PWA INSTALL PROMPT
       // =========================================================================
       var deferredInstallPrompt = null;
       var appIsInstalled = false;
@@ -2470,7 +2680,7 @@
         });
 
         var pSw = ('serviceWorker' in navigator)
-          ? navigator.serviceWorker.getRegistration()
+          ? navigator.serviceWorker.getRegistration('./')
               .then(function (reg) {
                 var active = !!(reg && (reg.active || reg.installing || reg.waiting));
                 checks.push({
@@ -2513,6 +2723,7 @@
       function initApp() {
         loadState();
         bindEvents();
+        initInteractiveSwipe();
         renderAll();
         updateInstallBtnVisibility();
 
@@ -2547,14 +2758,14 @@
         }
 
         if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.register('./sw.js').then(function (reg) {
-            if (reg && reg.update) reg.update();
-          }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js', { scope: './' })
+            .then(function (reg) { if (reg && reg.update) reg.update(); })
+            .catch(function () {});
         }
       }
 
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initApp);
+        window.addEventListener('DOMContentLoaded', initApp);
       } else {
         initApp();
       }
