@@ -1244,7 +1244,7 @@
           readingsTitle: 'جدول القياسات (Enter للتالي)',
           clearVolts: 'مسح الفولت',
           colStatus: 'الحالة',
-          chart1Title: 'منحنى المعايرة: الجهد (-V) مقابل الإزاحة (mm)',
+          chart1Title: 'منحنى المعايرة: الجهد (-V) مقابل الإزاحة (mm) + الستاندرد',
           chart2Title: 'نسبة خطأ معامل القياس (%) — حدود ±5%',
           metaTitle: 'بيانات المعدة والمجس',
           duplicate: 'نسخ التاج',
@@ -1287,7 +1287,7 @@
           readingsTitle: 'Measurements (Enter for Next)',
           clearVolts: 'Clear Volts',
           colStatus: 'Status',
-          chart1Title: 'Calibration Curve: GAP (-V) vs Displacement (mm)',
+          chart1Title: 'Calibration Curve: GAP (-V) vs Displacement (mm) + Bently Standard',
           chart2Title: 'Scale Factor Error (%) — ±5% Limits',
           metaTitle: 'Equipment & Probe Details',
           duplicate: 'Duplicate Tag',
@@ -1524,11 +1524,11 @@
       }
 
       // =========================================================================
-      // 4. SVG CHARTS GENERATOR
+      // 4. SVG CHARTS GENERATOR (Includes Bently Nevada Standard Curve)
       // =========================================================================
       function buildCalChartSVG(calc, isPrint) {
-        var W = 420, H = 220;
-        var padL = 38, padR = 14, padT = 16, padB = 28;
+        var W = 420, H = 236;
+        var padL = 38, padR = 14, padT = 26, padB = 28;
         var pw = W - padL - padR;
         var ph = H - padT - padB;
 
@@ -1541,12 +1541,33 @@
           }
         }
 
+        // Anchor Bently Nevada Standard curve at first entered point (or 0.50 mm baseline) with nominal sensitivity slope
+        var anchorX = pts.length > 0 ? pts[0].x : 0.50;
+        var anchorY = pts.length > 0 ? pts[0].y : 0.0;
+        var stdAt05 = anchorY + (0.50 - anchorX) * calc.nom;
+        var stdAt30 = anchorY + (3.00 - anchorX) * calc.nom;
+        if (Math.max(stdAt05, stdAt30) + 2 > maxY) {
+          maxY = Math.ceil((Math.max(stdAt05, stdAt30) + 2) / 4) * 4;
+        }
+
         var gridClr = isPrint ? '#e2e8f0' : 'var(--border-strong)';
         var txtClr = isPrint ? '#475569' : 'var(--text-dim)';
+        var legClr = isPrint ? '#1e293b' : 'var(--text-muted)';
         var lineClr = isPrint ? '#0284c7' : '#38bdf8';
+        var stdClr = isPrint ? '#d97706' : '#f59e0b';
 
         function sx(x) { return padL + ((x - 0.5) / 2.5) * pw; }
         function sy(y) { return padT + ph - (Math.max(0, Math.min(maxY, y)) / maxY) * ph; }
+
+        // Legend at top of chart
+        var legend = '' +
+          '<line x1="' + padL + '" y1="11" x2="' + (padL + 16) + '" y2="11" stroke="' + lineClr + '" stroke-width="2.4" />' +
+          '<circle cx="' + (padL + 8) + '" cy="11" r="2.8" fill="' + lineClr + '" />' +
+          '<text x="' + (padL + 20) + '" y="14" fill="' + legClr + '" font-size="9" font-weight="700">Measured</text>' +
+          '<line x1="' + (padL + 78) + '" y1="11" x2="' + (padL + 94) + '" y2="11" stroke="' + stdClr + '" stroke-dasharray="5,3" stroke-width="2.2" />' +
+          '<text x="' + (padL + 98) + '" y="14" fill="' + legClr + '" font-size="9" font-weight="700">BN Std (' + calc.nom.toFixed(2) + ' V/mm)</text>' +
+          '<rect x="' + (padL + 194) + '" y="7" width="8" height="8" transform="rotate(45 ' + (padL + 198) + ' 11)" fill="#f59e0b" stroke="#b45309" stroke-width="0.9" />' +
+          '<text x="' + (padL + 207) + '" y="14" fill="' + legClr + '" font-size="9" font-weight="700">Cold Gap</text>';
 
         var grid = '';
         for (var g = 0; g <= 4; g++) {
@@ -1560,12 +1581,23 @@
           grid += '<text x="' + xPos + '" y="' + (H - 8) + '" fill="' + txtClr + '" font-size="9.5" text-anchor="middle" font-family="monospace">' + gx.toFixed(1) + '</text>';
         }
 
-        var idealLine = '';
-        if (calc.rows[2].v !== null) {
-          var yStart = calc.rows[2].v;
-          var yEnd = yStart + (3.0 - 0.50) * calc.nom;
-          idealLine = '<line x1="' + sx(0.50) + '" y1="' + sy(yStart) + '" x2="' + sx(3.0) + '" y2="' + sy(Math.min(yEnd, maxY)) + '" stroke="#94a3b8" stroke-dasharray="5,4" stroke-width="1.5" />';
+        // Bently Nevada Standard Curve across 0.50 - 3.00 mm (clamped cleanly inside plot frame)
+        function clampPt(xVal, yVal) {
+          var cy = yVal;
+          var cx = xVal;
+          if (cy < 0) {
+            cx = anchorX + (0 - anchorY) / calc.nom;
+            cy = 0;
+          } else if (cy > maxY) {
+            cx = anchorX + (maxY - anchorY) / calc.nom;
+            cy = maxY;
+          }
+          cx = Math.max(0.50, Math.min(3.00, cx));
+          return { x: sx(cx), y: sy(cy) };
         }
+        var pStdStart = clampPt(0.50, stdAt05);
+        var pStdEnd = clampPt(3.00, stdAt30);
+        var standardCurve = '<line x1="' + pStdStart.x.toFixed(1) + '" y1="' + pStdStart.y.toFixed(1) + '" x2="' + pStdEnd.x.toFixed(1) + '" y2="' + pStdEnd.y.toFixed(1) + '" stroke="' + stdClr + '" stroke-dasharray="5,3" stroke-width="2.1" />';
 
         var pathD = '';
         var dots = '';
@@ -1584,12 +1616,12 @@
         }
 
         var emptyTxt = pts.length === 0
-          ? '<text x="' + (W / 2) + '" y="' + (H / 2) + '" fill="' + txtClr + '" font-size="12" text-anchor="middle">No Readings Entered</text>'
+          ? '<text x="' + (W / 2) + '" y="' + (padT + ph / 2) + '" fill="' + txtClr + '" font-size="11.5" text-anchor="middle">Enter Readings to Compare vs BN Standard</text>'
           : '';
 
         return '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
-          grid + idealLine +
-          (pathD ? '<path d="' + pathD + '" fill="none" stroke="' + lineClr + '" stroke-width="2.2" />' : '') +
+          legend + grid + standardCurve +
+          (pathD ? '<path d="' + pathD + '" fill="none" stroke="' + lineClr + '" stroke-width="2.3" />' : '') +
           dots + coldMarker + emptyTxt +
           '</svg>';
       }
@@ -2396,7 +2428,7 @@
 
           '<div class="cert-section-title">4. Calibration & Linearity Curves</div>' +
           '<div class="cert-charts-grid">' +
-            '<div class="cert-chart-card"><div class="cert-chart-title">Calibration Curve: GAP (-V) vs Displacement (mm)</div>' + chart1Svg + '</div>' +
+            '<div class="cert-chart-card"><div class="cert-chart-title">Calibration Curve: Measured vs Bently Nevada Standard</div>' + chart1Svg + '</div>' +
             '<div class="cert-chart-card"><div class="cert-chart-title">Scale Factor Error (%) — ±5% Tolerance</div>' + chart2Svg + '</div>' +
           '</div>' +
 
