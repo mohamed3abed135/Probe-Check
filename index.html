@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#0ea5e9" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>PROXIMITOR® Calibration — Cross-Platform PWA</title>
@@ -14,30 +14,38 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     /* =========================================================================
-       DESIGN TOKENS (Dark Default + Light Theme)
+       DESIGN TOKENS (Cheerful Bright Light Default + Vibrant Lagoon Dark Theme)
        ========================================================================= */
     :root {
-      --bg: #0b1120;
-      --surface: #111827;
-      --surface-2: #1e293b;
-      --surface-3: #0f172a;
-      --border: #1f2937;
-      --border-strong: #334155;
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-      --text-dim: #64748b;
+      --bg: #10203a;
+      --bg-grad: radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.18), transparent 42%),
+                 radial-gradient(circle at 88% 8%, rgba(251, 146, 60, 0.16), transparent 38%),
+                 radial-gradient(circle at 75% 88%, rgba(52, 211, 153, 0.14), transparent 45%),
+                 #10203a;
+      --surface: #162947;
+      --surface-2: #1e355a;
+      --surface-3: #12233f;
+      --border: #25406b;
+      --border-strong: #35588d;
+      --text: #f8fafc;
+      --text-muted: #b6c8e4;
+      --text-dim: #7f9cc4;
       --accent: #38bdf8;
-      --accent-strong: #0284c7;
-      --accent-bg: rgba(56, 189, 248, 0.14);
-      --pass-bg: rgba(16, 185, 129, 0.16);
+      --accent-strong: #0ea5e9;
+      --accent-2: #14b8a6;
+      --accent-bg: rgba(56, 189, 248, 0.16);
+      --pass-bg: rgba(16, 185, 129, 0.2);
       --pass-fg: #34d399;
-      --fail-bg: rgba(244, 63, 94, 0.16);
+      --fail-bg: rgba(251, 113, 133, 0.2);
       --fail-fg: #fb7185;
-      --warn-bg: rgba(245, 158, 11, 0.16);
-      --warn-fg: #fbbf24;
-      --lin-row: rgba(56, 189, 248, 0.08);
-      --radius: 14px;
-      --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+      --warn-bg: rgba(251, 191, 36, 0.2);
+      --warn-fg: #fcd34d;
+      --lin-row: rgba(56, 189, 248, 0.1);
+      --topbar-bg: rgba(22, 41, 71, 0.88);
+      --chart-bg: #132544;
+      --band-fill: rgba(52, 211, 153, 0.12);
+      --radius: 18px;
+      --shadow: 0 8px 26px rgba(4, 12, 28, 0.34);
       --font-sans: 'Segoe UI', 'Cairo', system-ui, -apple-system, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --app-dir: ltr;
@@ -48,32 +56,42 @@
     }
 
     body.light {
-      --bg: #f1f5f9;
+      --bg: #f0f9ff;
+      --bg-grad: radial-gradient(circle at 8% 6%, rgba(56, 189, 248, 0.22), transparent 40%),
+                 radial-gradient(circle at 92% 10%, rgba(253, 186, 116, 0.24), transparent 36%),
+                 radial-gradient(circle at 80% 90%, rgba(110, 231, 183, 0.22), transparent 42%),
+                 linear-gradient(160deg, #f0f9ff 0%, #fefce8 55%, #f0fdf4 100%);
       --surface: #ffffff;
-      --surface-2: #f8fafc;
-      --surface-3: #e2e8f0;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
+      --surface-2: #f0f9ff;
+      --surface-3: #f8fafc;
+      --border: #dbeafe;
+      --border-strong: #bfdbfe;
       --text: #0f172a;
       --text-muted: #475569;
       --text-dim: #64748b;
       --accent: #0284c7;
-      --accent-strong: #0369a1;
-      --accent-bg: rgba(2, 132, 199, 0.1);
-      --pass-bg: #d1fae5;
-      --pass-fg: #047857;
+      --accent-strong: #0ea5e9;
+      --accent-2: #0d9488;
+      --accent-bg: rgba(14, 165, 233, 0.13);
+      --pass-bg: #dcfce7;
+      --pass-fg: #15803d;
       --fail-bg: #ffe4e6;
-      --fail-fg: #be123c;
+      --fail-fg: #e11d48;
       --warn-bg: #fef3c7;
       --warn-fg: #b45309;
-      --lin-row: rgba(2, 132, 199, 0.06);
-      --shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+      --lin-row: rgba(14, 165, 233, 0.07);
+      --topbar-bg: rgba(255, 255, 255, 0.88);
+      --chart-bg: #f8fcff;
+      --band-fill: rgba(16, 185, 129, 0.12);
+      --shadow: 0 8px 24px rgba(14, 116, 144, 0.09);
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0;
-      background: var(--bg); color: var(--text);
+      background: var(--bg-grad);
+      background-attachment: fixed;
+      color: var(--text);
       font-family: var(--font-sans);
       min-height: 100vh;
       overflow-x: hidden;
@@ -168,8 +186,10 @@
       position: sticky;
       top: 0;
       z-index: 30;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
+      background: var(--topbar-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 2px solid var(--border);
       padding: 10px 14px;
       display: flex;
       align-items: center;
@@ -265,17 +285,19 @@
     .btn:active { transform: scale(0.97); }
     .btn:hover { border-color: var(--accent); }
     .btn-primary {
-      background: var(--accent-strong);
-      border-color: var(--accent-strong);
+      background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+      border-color: transparent;
       color: #fff;
+      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.28);
     }
-    .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
+    .btn-primary:hover { filter: brightness(1.06); transform: translateY(-1px); }
     .btn-success {
-      background: #059669;
-      border-color: #059669;
+      background: linear-gradient(135deg, #10b981 0%, #0d9488 100%);
+      border-color: transparent;
       color: #fff;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
     }
-    .btn-success:hover { background: #047857; }
+    .btn-success:hover { filter: brightness(1.06); transform: translateY(-1px); }
     .btn-danger {
       background: var(--fail-bg);
       border-color: rgba(244, 63, 94, 0.35);
@@ -407,11 +429,18 @@
     .kpi-card {
       background: var(--surface);
       border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
       border-radius: var(--radius);
       padding: 12px 10px;
       text-align: center;
       box-shadow: var(--shadow);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
     }
+    .kpi-card:hover { transform: translateY(-2px); }
+    .kpi-card:nth-child(1) { border-top-color: #0ea5e9; }
+    .kpi-card:nth-child(2) { border-top-color: #f97316; }
+    .kpi-card:nth-child(3) { border-top-color: #10b981; }
+    .kpi-card:nth-child(4) { border-top-color: #8b5cf6; }
     .kpi-label {
       font-size: 11px;
       color: var(--text-muted);
@@ -1342,7 +1371,7 @@
       // =========================================================================
       var state = {
         lang: 'en',
-        theme: 'dark',
+        theme: 'light',
         sheets: [],
         activeId: null,
         activePaneIndex: 0,
@@ -1372,8 +1401,11 @@
             state.activeId = null;
           }
         }
-        var savedTheme = safeGetStorage('proximitor_theme');
-        if (savedTheme === 'light') {
+        var savedTheme = safeGetStorage('proximitor_theme_v2');
+        if (savedTheme === 'dark') {
+          state.theme = 'dark';
+          document.body.classList.remove('light');
+        } else {
           state.theme = 'light';
           document.body.classList.add('light');
         }
@@ -1553,8 +1585,9 @@
         var gridClr = isPrint ? '#e2e8f0' : 'var(--border-strong)';
         var txtClr = isPrint ? '#475569' : 'var(--text-dim)';
         var legClr = isPrint ? '#1e293b' : 'var(--text-muted)';
-        var lineClr = isPrint ? '#0284c7' : '#38bdf8';
-        var stdClr = isPrint ? '#d97706' : '#f59e0b';
+        var lineClr = isPrint ? '#0284c7' : '#0ea5e9';
+        var stdClr = isPrint ? '#ea580c' : '#f97316';
+        var plotBg = isPrint ? '#f8fafc' : 'var(--chart-bg)';
 
         function sx(x) { return padL + ((x - 0.5) / 2.5) * pw; }
         function sy(y) { return padT + ph - (Math.max(0, Math.min(maxY, y)) / maxY) * ph; }
@@ -1619,8 +1652,9 @@
           ? '<text x="' + (W / 2) + '" y="' + (padT + ph / 2) + '" fill="' + txtClr + '" font-size="11.5" text-anchor="middle">Enter Readings to Compare vs BN Standard</text>'
           : '';
 
+        var plotRect = '<rect x="' + padL + '" y="' + padT + '" width="' + pw + '" height="' + ph + '" rx="6" fill="' + plotBg + '" stroke="' + gridClr + '" stroke-width="0.8" />';
         return '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' +
-          legend + grid + standardCurve +
+          plotRect + legend + grid + standardCurve +
           (pathD ? '<path d="' + pathD + '" fill="none" stroke="' + lineClr + '" stroke-width="2.3" />' : '') +
           dots + coldMarker + emptyTxt +
           '</svg>';
@@ -1645,9 +1679,10 @@
 
         var gridClr = isPrint ? '#e2e8f0' : 'var(--border-strong)';
         var txtClr = isPrint ? '#475569' : 'var(--text-dim)';
-        var passClr = isPrint ? '#15803d' : '#34d399';
-        var failClr = isPrint ? '#be123c' : '#fb7185';
-        var lineClr = isPrint ? '#0f766e' : '#14b8a6';
+        var passClr = isPrint ? '#16a34a' : '#22c55e';
+        var failClr = isPrint ? '#e11d48' : '#fb7185';
+        var lineClr = isPrint ? '#0284c7' : '#0ea5e9';
+        var bandFill = isPrint ? 'rgba(16,185,129,0.12)' : 'var(--band-fill)';
 
         function sx(x) { return padL + ((x - 0.5) / 2.5) * pw; }
         function sy(y) { return padT + ph / 2 - (y / maxAbs) * (ph / 2); }
@@ -1656,7 +1691,8 @@
         var yPos5 = sy(TOLERANCE);
         var yNeg5 = sy(-TOLERANCE);
 
-        var grid = '' +
+        var safeBand = '<rect x="' + padL + '" y="' + yPos5 + '" width="' + pw + '" height="' + Math.max(0, yNeg5 - yPos5) + '" fill="' + bandFill + '" />';
+        var grid = safeBand +
           '<line x1="' + padL + '" y1="' + yZero + '" x2="' + (W - padR) + '" y2="' + yZero + '" stroke="' + gridClr + '" stroke-width="1.2" />' +
           '<line x1="' + padL + '" y1="' + yPos5 + '" x2="' + (W - padR) + '" y2="' + yPos5 + '" stroke="#e11d48" stroke-dasharray="5,3" stroke-width="1.4" />' +
           '<line x1="' + padL + '" y1="' + yNeg5 + '" x2="' + (W - padR) + '" y2="' + yNeg5 + '" stroke="#e11d48" stroke-dasharray="5,3" stroke-width="1.4" />' +
@@ -2545,7 +2581,7 @@
         document.getElementById('btnTheme').addEventListener('click', function () {
           state.theme = state.theme === 'dark' ? 'light' : 'dark';
           document.body.classList.toggle('light', state.theme === 'light');
-          safeSetStorage('proximitor_theme', state.theme);
+          safeSetStorage('proximitor_theme_v2', state.theme);
           applyI18n();
         });
         document.getElementById('btnLang').addEventListener('click', function () {
